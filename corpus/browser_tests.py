@@ -12,6 +12,48 @@ from .models import Case, SharedCodebook
 
 class BrowserWorkflowTests(StaticLiveServerTestCase):
 
+    def test_no_findings_saved_and_submitted(self):
+        from playwright.sync_api import sync_playwright, expect
+        from .services import create_session
+        from .models import Submission
+
+        study = new_study()
+        case = Case.objects.create(study=study, key="empty", name="Reviewed case")
+        put_document(study, "text", "Document", "Nothing relevant here.", {}, [case])
+        session, link = create_session(study, "Reader", [case])
+        with sync_playwright() as playwright:
+            options = {"headless": True}
+            if os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"):
+                options["executable_path"] = os.environ["PLAYWRIGHT_CHROMIUM_EXECUTABLE"]
+            browser = playwright.chromium.launch(**options)
+            page = browser.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + link)
+            outcome = page.locator("#no-findings")
+            expect(outcome).to_be_enabled()
+            outcome.check()
+            expect(page.locator("#save-status")).to_have_text("Nothing to code saved")
+            page.reload()
+            expect(outcome).to_be_checked()
+            outcome.uncheck()
+            expect(page.locator("#save-status")).to_have_text("Analysis reopened for coding")
+            outcome.check()
+            expect(page.locator("#save-status")).to_have_text("Nothing to code saved")
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.locator("#submit-case").click()
+            expect(page.locator("#unsubmit-case")).to_be_visible()
+            expect(outcome).to_be_checked()
+            expect(outcome).to_be_disabled()
+            page.locator("#unsubmit-case").click()
+            expect(outcome).to_be_enabled()
+            expect(outcome).to_be_checked()
+            self.assertFalse(errors)
+            browser.close()
+        snapshot = Submission.objects.get(assignment__session=session).snapshot
+        self.assertTrue(snapshot["no_findings"])
+        self.assertEqual(snapshot["annotations"], [])
+
     def test_assignment_to_codebook_merge(self):
         self.study = new_study()
         from playwright.sync_api import sync_playwright

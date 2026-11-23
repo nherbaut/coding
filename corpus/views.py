@@ -191,6 +191,7 @@ def state(request):
                 case=a.case.name,
                 metadata=a.case.metadata,
                 locked=a.locked,
+                no_findings=a.no_findings,
                 revision=a.revision,
                 documents=[
                     dict(
@@ -254,6 +255,8 @@ def annotation(request, assignment_id):
             raise ValueError("Choose an annotation to delete")
         existing.delete()
     else:
+        if a.no_findings:
+            raise Conflict("Clear Nothing to code before adding annotations.")
         check_revision(session, body["codebook_revision"])
         document = get_object_or_404(a.documents, pk=body["document"])
         selected = span(document.text, body["start"], body["end"])
@@ -352,6 +355,32 @@ def codebook(request):
     session.revision += 1
     session.save()
     return JsonResponse({"revision": session.revision, "codebook": book})
+
+
+@require_POST
+@api_errors
+@transaction.atomic
+def no_findings(request, assignment_id):
+    session = lock_active_session(current_session(request).pk)
+    assignment = get_object_or_404(
+        Assignment.objects.select_for_update(),
+        pk=assignment_id,
+        session=session,
+        removed_at__isnull=True,
+    )
+    body = json.loads(request.body)
+    check_revision(assignment, body["revision"])
+    if assignment.locked:
+        raise Conflict("Unsubmit this case before changing its analysis.")
+    value = body.get("no_findings")
+    if type(value) is not bool:
+        raise ValueError("Nothing to code must be a boolean.")
+    if value and assignment.annotation_set.exists():
+        raise Conflict("This case has saved annotations. Nothing to code requires an empty analysis.")
+    assignment.no_findings = value
+    assignment.revision += 1
+    assignment.save(update_fields=["no_findings", "revision"])
+    return JsonResponse(dict(revision=assignment.revision, no_findings=value))
 
 
 @require_POST

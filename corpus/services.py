@@ -289,6 +289,7 @@ def submit(assignment_id, session_id, expected):
         case_metadata=assignment.case.metadata,
         base=session.base_id,
         codebook=deepcopy(session.codebook),
+        no_findings=assignment.no_findings,
         annotations=serialize_annotations(assignment),
         documents=[
             dict(id=d.pk, key=d.document.key, hash=d.sha256, metadata=d.metadata)

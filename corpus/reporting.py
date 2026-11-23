@@ -101,6 +101,7 @@ def capture_report(study, filters):
                     revision=assignment.session.instructions_id,
                     content=deepcopy(assignment.session.instructions.content),
                 ),
+                no_findings=assignment.no_findings,
                 annotations=serialize_annotations(assignment),
             )
             document_ids = list(assignment.documents.values_list("pk", flat=True))
@@ -143,6 +144,7 @@ def capture_report(study, filters):
                 case_key=snapshot["case_key"],
                 case_metadata=snapshot.get("case_metadata", {}),
                 documents=documents,
+                no_findings=snapshot.get("no_findings", False),
                 annotations=annotations,
                 codebook=snapshot["codebook"],
                 base_revision=snapshot["base"],

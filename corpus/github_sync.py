@@ -323,6 +323,7 @@ def export_files(binding):
                     base=external_id(study.pk, "codebook", snapshot["base"]),
                 ),
                 instructions=portable_instructions(study.pk, snapshot["instructions"]),
+                no_findings=snapshot.get("no_findings", False),
                 annotations=annotations,
             )
             files[f"{coder_folder}/submissions/{external}.yaml"] = dump(payload)

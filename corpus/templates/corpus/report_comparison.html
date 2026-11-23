@@ -14,6 +14,7 @@
   <div class="comparison-panes">
   {% for pane in comparison.panes %}<section class="comparison-pane" data-pane="{{ forloop.counter0 }}">
     {% if pane %}<h3>{{ pane.record.coder }}</h3>{% if pane.record.session_deleted_at or pane.record.assignment_removed_at %}<p>Archived coding</p>{% endif %}<p>{{ pane.document.name|default:'Document not assigned' }} · {% if pane.record.submission %}Submitted{% else %}Current work{% endif %}</p>
+    {% if pane.record.no_findings %}<p class="notice">Nothing to code: the coder reviewed this case and found no relevant passages.</p>{% endif %}
     {% if pane.document %}<div class="reading-document" data-reading-key="{{ pane.record.key }}:{{ pane.document.id }}">
       {% if not portable %}<label class="document-view-control">Reading view<select class="reading-view" aria-label="Reading view"><option value="rendered">Rendered text</option><option value="source">Source text</option></select></label>{% endif %}
       <div class="comparison-text fulltext reading-text" tabindex="0" aria-label="Document text for {{ pane.record.coder }}">{{ pane.document.text }}</div>

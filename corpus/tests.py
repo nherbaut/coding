@@ -103,6 +103,51 @@ class WorkflowTests(TestCase):
         body.update(overrides)
         return self.post(f"/api/assignments/{self.assignment.pk}/annotations/", body)
 
+    def test_no_findings_is_explicit_private_and_preserved_in_submission(self):
+        from .services import reopen_assignment
+        from .reporting import capture_report
+
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        initial = self.client.get("/api/state/").json()["assignments"][0]
+        self.assertFalse(initial["no_findings"])
+        result = self.post(url, dict(revision=0, no_findings=True))
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["revision"], 1)
+        self.assertEqual(self.post(url, dict(revision=0, no_findings=False)).status_code, 409)
+        self.assertEqual(self.annotate(revision=1).status_code, 409)
+        bob_assignment = Assignment.objects.get(session=self.bob)
+        self.assertFalse(bob_assignment.no_findings)
+        self.assertEqual(self.post(
+            f"/api/assignments/{bob_assignment.pk}/no-findings/",
+            dict(revision=0, no_findings=True),
+        ).status_code, 404)
+        submission = submit(self.assignment.pk, self.alice.pk, 1)
+        self.assertTrue(submission.snapshot["no_findings"])
+        self.assertEqual(submission.snapshot["annotations"], [])
+        for source in ("current", "submitted"):
+            report = capture_report(self.study, {"source": source, "coder": str(self.alice.pk)})
+            self.assertTrue(report["records"][0]["no_findings"])
+        self.assertEqual(self.post(url, dict(revision=2, no_findings=False)).status_code, 409)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(
+            f"/admin/studies/{self.study.pk}/reviews/{submission.pk}/"
+        ), "Nothing to code")
+        reopen_assignment(self.assignment.pk, self.alice.pk, 2, "coder")
+        self.assertEqual(self.post(url, dict(revision=3, no_findings=False)).status_code, 200)
+        self.assertEqual(self.annotate(revision=4).status_code, 200)
+        self.assertEqual(self.post(url, dict(revision=5, no_findings=True)).status_code, 409)
+        submission.refresh_from_db()
+        self.assertTrue(submission.snapshot["no_findings"])
+
+    def test_no_findings_requires_boolean_and_active_assignment(self):
+        from .services import remove_assignment
+
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        for value in ("true", 1, None, []):
+            self.assertEqual(self.post(url, dict(revision=0, no_findings=value)).status_code, 400)
+        remove_assignment(self.assignment.pk, 0)
+        self.assertEqual(self.post(url, dict(revision=1, no_findings=True)).status_code, 404)
+
     def test_isolation_unicode_overlap_and_stale_save(self):
         self.assertEqual(self.annotate().status_code, 200)
         self.assertEqual(self.annotate().status_code, 409)

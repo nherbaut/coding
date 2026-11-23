@@ -252,6 +252,7 @@ class Assignment(models.Model):
     session = models.ForeignKey(CodingSession, on_delete=models.PROTECT)
     case = models.ForeignKey(Case, on_delete=models.PROTECT)
     documents = models.ManyToManyField(DocumentVersion)
+    no_findings = models.BooleanField(default=False)
     locked = models.BooleanField(default=False)
     revision = models.PositiveIntegerField(default=0)
 

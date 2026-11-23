@@ -92,6 +92,7 @@ def coding_endpoint(view, *, initialize=False, sync=False):
 coding_workspace = coding_endpoint(views.workspace, initialize=True, sync=True)
 coding_state = coding_endpoint(views.state, sync=True)
 coding_annotation = coding_endpoint(views.annotation)
+coding_no_findings = coding_endpoint(views.no_findings)
 coding_codebook = coding_endpoint(views.codebook)
 coding_complete = coding_endpoint(views.complete)
 coding_unsubmit = coding_endpoint(views.unsubmit)

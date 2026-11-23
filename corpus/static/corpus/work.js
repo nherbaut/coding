@@ -88,7 +88,7 @@ function render() {
     const heading = element("h3");
     const caseButton = element(
       "button",
-      a.case + (a.locked ? " · Submitted" : ""),
+      a.case + (a.locked ? " · Submitted" : "") + (a.no_findings ? " · Nothing to code" : ""),
     );
     caseButton.onclick = () => openDocument(a, a.documents[0]);
     heading.append(caseButton);
@@ -103,6 +103,14 @@ function render() {
       $("#files").append(b);
     }
   }
+  $("#analysis-outcome").hidden = !assignment;
+  $("#no-findings").checked = !!assignment?.no_findings;
+  $("#no-findings").disabled = !assignment || assignment.locked || busy ||
+    !!assignment.annotations.length || hasUnsavedAnnotation();
+  $("#no-findings").setAttribute("aria-describedby", "no-findings-help");
+  $("#no-findings-help").textContent = assignment?.annotations.length
+    ? "This case has saved annotations. Nothing to code is available only for an empty analysis."
+    : "I reviewed all documents in this case and found no relevant passages to code. This choice is saved for you; submit the case when finished.";
   $("#case-title").textContent = assignment?.case || "No cases assigned";
   $("#document-title").textContent =
     documentVersion?.name ||
@@ -166,6 +174,8 @@ function renderDraftStatus() {
   $("#annotation-count").textContent =
     `${count} saved annotation${count === 1 ? "" : "s"}`;
   const pending = hasUnsavedAnnotation();
+  $("#no-findings").disabled = !assignment || assignment.locked || busy ||
+    !!assignment.annotations.length || pending;
   $("#annotation-guidance").textContent = assignment?.locked
     ? "Submitted case. Use Unsubmit case to reopen it for changes."
     : pending
@@ -184,7 +194,7 @@ function renderDraftStatus() {
       : "";
   $("#annotation-guidance").hidden = !$("#annotation-guidance").textContent;
   $("#save-annotation").disabled =
-    !selected || !chosenCodes.size || !!assignment?.locked || busy;
+    !selected || !chosenCodes.size || !!assignment?.locked || !!assignment?.no_findings || busy;
   $("#cancel-edit").hidden = !selected;
   $("#cancel-edit").textContent = editing ? "Cancel edit" : "Clear selection";
 }
@@ -622,7 +632,7 @@ function openAnnotationMemos(annotations) {
 }
 function captureSelection(event) {
   if (event.type === "mouseup" && event.button !== 0) return;
-  if (assignment?.locked) return;
+  if (assignment?.locked || assignment?.no_findings || busy) return;
   const selection = window.getSelection();
   if (!selection.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0),
@@ -717,6 +727,32 @@ $("#cancel-edit").onclick = () => {
   render();
 };
 $("#code-search").oninput = renderCodes;
+$("#no-findings").onchange = async () => {
+  const owner = assignment;
+  const value = $("#no-findings").checked;
+  if (busy || !owner || owner.locked || hasUnsavedAnnotation()) {
+    render();
+    return;
+  }
+  busy = true;
+  render();
+  $("#no-findings").checked = value;
+  status("Saving…");
+  try {
+    const result = await api(`/api/assignments/${owner.id}/no-findings/`, {
+      revision: owner.revision,
+      no_findings: value,
+    });
+    owner.revision = result.revision;
+    owner.no_findings = result.no_findings;
+    status(value ? "Nothing to code saved" : "Analysis reopened for coding");
+  } catch (error) {
+    status(error.message, true);
+  } finally {
+    busy = false;
+    render();
+  }
+};
 $("#unsubmit-case").onclick = async () => {
   if (
     busy ||

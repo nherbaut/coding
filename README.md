@@ -24,7 +24,9 @@ Each study contains one shared codebook with published revisions, cases and immu
 
 A coder starts with the current shared codebook and current instructions. They can inspect the questions and guidelines in the coding screen, develop their personal codebook, select passages, apply multiple codes, and add/edit annotation memos. Overlapping annotations are supported. Markdown and safe embedded HTML are rendered with source-mapped UTF-16 positions; the Reading view control exposes canonical source text. Hashes and source text are not rewritten to render documents.
 
-Submitting locks the case and captures annotations, personal codebook, source document versions and instructions used. Coders can unsubmit to edit again. Admins can explicitly update instructions for an existing coder session; previous submissions remain immutable. Updating instructions does not synchronize codebooks automatically.
+Coders can select **Nothing to code in this case** after reviewing all its documents without finding relevant passages. This is saved separately for each coder, requires no saved annotations, and can be cleared before coding. The choice is preserved in submissions, JSON and GitHub exports, and reports; older empty submissions are not treated as explicit negative findings.
+
+Submitting locks the case and captures annotations, the explicit Nothing to code choice, personal codebook, source document versions and instructions used. Coders can unsubmit to edit again. Admins can explicitly update instructions for an existing coder session; previous submissions remain immutable. Updating instructions does not synchronize codebooks automatically.
 
 Study admins review codebook proposals using the session base, submitted personal book and current shared book. Accept, reject or map changes individually, or use **Accept all proposals** before applying decisions. Merges affect only this study and keep original annotation identities and mappings. Referenced concepts must be archived rather than deleted.
 

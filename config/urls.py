@@ -13,6 +13,7 @@ study_urls = [
     ),
     path("coding/codebook/state/", admin_tools.coding_book_view_state),
     path("coding/api/state/", admin_tools.coding_state),
+    path("coding/api/assignments/<int:assignment_id>/no-findings/", admin_tools.coding_no_findings),
     path("coding/api/codebook/", admin_tools.coding_codebook),
     path(
         "coding/api/assignments/<int:assignment_id>/annotations/",
@@ -71,6 +72,7 @@ urlpatterns = [
     path("work/codebook/", views.codebook_view, name="personal-codebook"),
     path("work/codebook/state/", views.codebook_view_state),
     path("api/state/", views.state),
+    path("api/assignments/<int:assignment_id>/no-findings/", views.no_findings),
     path("api/assignments/<int:assignment_id>/annotations/", views.annotation),
     path("api/assignments/<int:assignment_id>/submit/", views.complete),
     path("api/assignments/<int:assignment_id>/unsubmit/", views.unsubmit),
