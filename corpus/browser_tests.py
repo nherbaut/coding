@@ -196,7 +196,7 @@ class BrowserWorkflowTests(StaticLiveServerTestCase):
             coder.goto(link)
             coder.wait_for_selector('#document:has-text("Contributors")')
             self.assertFalse(coder.locator("#selection").is_visible())
-            self.assertFalse(coder.locator("#annotation-guidance").is_visible())
+            self.assertIn("Select a passage", coder.locator("#annotation-guidance").inner_text())
             self.assertGreater(
                 coder.locator("#code-tree").bounding_box()["height"], 400
             )
@@ -206,7 +206,7 @@ class BrowserWorkflowTests(StaticLiveServerTestCase):
             self.assertEqual(
                 coder.evaluate("window.getSelection().toString()"), "Contributors"
             )
-            self.assertTrue(coder.locator("#selection").is_hidden())
+            self.assertTrue(coder.locator("#selection").is_visible())
             self.assertEqual(coder.locator("#code-tree input:checked").count(), 0)
             self.assertTrue(coder.locator("#save-annotation").is_disabled())
             coder.get_by_role("button", name="Add code", exact=True).click()
@@ -297,7 +297,7 @@ class BrowserWorkflowTests(StaticLiveServerTestCase):
             )
             self.assertEqual(coder.evaluate("window.getSelection().toString()"), "Cont")
             self.assertEqual(coder.locator("#code-tree input:checked").count(), 0)
-            self.assertTrue(coder.locator("#selection").is_hidden())
+            self.assertTrue(coder.locator("#selection").is_visible())
             coder.locator("#cancel-edit").click()
             self.assertEqual(
                 coder.locator("#document mark.annotation-preview").count(), 0
