@@ -109,44 +109,134 @@ class WorkflowTests(TestCase):
 
         url = f"/api/assignments/{self.assignment.pk}/no-findings/"
         initial = self.client.get("/api/state/").json()["assignments"][0]
-        self.assertFalse(initial["no_findings"])
-        result = self.post(url, dict(revision=0, no_findings=True))
+        self.assertFalse(initial["documents"][0]["no_findings"])
+        result = self.post(url, dict(document=self.document.pk, revision=0, no_findings=True))
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["revision"], 1)
-        self.assertEqual(self.post(url, dict(revision=0, no_findings=False)).status_code, 409)
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=0, no_findings=False)).status_code, 409)
         self.assertEqual(self.annotate(revision=1).status_code, 409)
         bob_assignment = Assignment.objects.get(session=self.bob)
-        self.assertFalse(bob_assignment.no_findings)
+        self.assertFalse(bob_assignment.document_no_findings.exists())
         self.assertEqual(self.post(
             f"/api/assignments/{bob_assignment.pk}/no-findings/",
-            dict(revision=0, no_findings=True),
+            dict(document=self.document.pk, revision=0, no_findings=True),
         ).status_code, 404)
         submission = submit(self.assignment.pk, self.alice.pk, 1)
-        self.assertTrue(submission.snapshot["no_findings"])
+        self.assertTrue(submission.snapshot["document_outcomes"][0]["no_findings"])
         self.assertEqual(submission.snapshot["annotations"], [])
         for source in ("current", "submitted"):
             report = capture_report(self.study, {"source": source, "coder": str(self.alice.pk)})
-            self.assertTrue(report["records"][0]["no_findings"])
-        self.assertEqual(self.post(url, dict(revision=2, no_findings=False)).status_code, 409)
+            self.assertTrue(report["records"][0]["document_outcomes"][0]["no_findings"])
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=2, no_findings=False)).status_code, 409)
         self.client.force_login(self.admin)
         self.assertContains(self.client.get(
             f"/admin/studies/{self.study.pk}/reviews/{submission.pk}/"
         ), "Nothing to code")
         reopen_assignment(self.assignment.pk, self.alice.pk, 2, "coder")
-        self.assertEqual(self.post(url, dict(revision=3, no_findings=False)).status_code, 200)
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=3, no_findings=False)).status_code, 200)
         self.assertEqual(self.annotate(revision=4).status_code, 200)
-        self.assertEqual(self.post(url, dict(revision=5, no_findings=True)).status_code, 409)
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=5, no_findings=True)).status_code, 409)
         submission.refresh_from_db()
-        self.assertTrue(submission.snapshot["no_findings"])
+        self.assertTrue(submission.snapshot["document_outcomes"][0]["no_findings"])
 
     def test_no_findings_requires_boolean_and_active_assignment(self):
         from .services import remove_assignment
 
         url = f"/api/assignments/{self.assignment.pk}/no-findings/"
         for value in ("true", 1, None, []):
-            self.assertEqual(self.post(url, dict(revision=0, no_findings=value)).status_code, 400)
+            self.assertEqual(self.post(url, dict(document=self.document.pk, revision=0, no_findings=value)).status_code, 400)
         remove_assignment(self.assignment.pk, 0)
-        self.assertEqual(self.post(url, dict(revision=1, no_findings=True)).status_code, 404)
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=1, no_findings=True)).status_code, 404)
+
+    def test_document_outcomes_are_independent_within_a_case(self):
+        from .reporting import capture_report
+        from .services import reopen_assignment
+
+        other = put_document(self.study, "other", "Other", "Other evidence", {}, [self.case])
+        self.assignment.documents.add(other)
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=0, no_findings=True)).status_code, 200)
+        self.assertEqual(self.annotate(
+            revision=1, document=other.pk, document_hash=other.sha256,
+            start=0, end=5, selected_text="Other",
+        ).status_code, 200)
+        self.assertEqual(self.post(url, dict(document=other.pk, revision=2, no_findings=True)).status_code, 409)
+        state = self.client.get("/api/state/").json()["assignments"][0]
+        docs = {d["id"]: d for d in state["documents"]}
+        self.assertTrue(docs[self.document.pk]["no_findings"])
+        self.assertFalse(docs[other.pk]["no_findings"])
+        submission = submit(self.assignment.pk, self.alice.pk, 2)
+        saved = deepcopy(submission.snapshot)
+        self.assertFalse(saved["no_findings"])
+        self.assertEqual([o["document"] for o in saved["document_outcomes"]], [self.document.pk])
+        self.assertEqual(saved["annotations"][0]["document"], other.pk)
+        record = capture_report(self.study, dict(source="submitted", coder=str(self.alice.pk), document="other"))["records"][0]
+        self.assertEqual(record["document_outcomes"], [])
+        record = capture_report(self.study, dict(source="submitted", coder=str(self.alice.pk), document="doc"))["records"][0]
+        self.assertEqual(record["document_outcomes"][0]["document"], self.document.pk)
+        reopen_assignment(self.assignment.pk, self.alice.pk, 3, "coder")
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=4, no_findings=False)).status_code, 200)
+        self.assertEqual(self.annotate(revision=5).status_code, 200)
+        submission.refresh_from_db()
+        self.assertEqual(submission.snapshot, saved)
+
+    def test_case_flag_is_derived_from_all_assigned_documents(self):
+        from .reporting import capture_report
+        other = put_document(self.study, "second", "Second", "Other text", {}, [self.case])
+        self.assignment.documents.add(other)
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        self.assertFalse(self.assignment.no_findings)
+        first = self.post(url, dict(document=self.document.pk, revision=0, no_findings=True))
+        self.assertFalse(first.json()["case_no_findings"])
+        self.assertFalse(self.assignment.no_findings)
+        second = self.post(url, dict(document=other.pk, revision=1, no_findings=True))
+        self.assertTrue(second.json()["case_no_findings"])
+        self.assertTrue(self.assignment.no_findings)
+        state = self.client.get("/api/state/").json()["assignments"][0]
+        self.assertTrue(state["no_findings"])
+        self.assertTrue(all(d["no_findings"] for d in state["documents"]))
+        report = capture_report(self.study, dict(source="current", coder=str(self.alice.pk)))
+        self.assertTrue(report["records"][0]["no_findings"])
+        self.post(url, dict(document=self.document.pk, revision=2, no_findings=False))
+        self.assertFalse(self.assignment.no_findings)
+        self.assertFalse(self.client.get("/api/state/").json()["assignments"][0]["no_findings"])
+        empty = Case.objects.create(study=self.study, key="empty-case", name="Empty case")
+        from .services import assign_case
+        self.assertFalse(assign_case(self.alice, empty).no_findings)
+
+    def test_document_is_required_and_must_be_assigned_to_this_case(self):
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        self.assertEqual(self.post(url, dict(revision=0, no_findings=True)).status_code, 400)
+        other_case = Case.objects.create(study=self.study, key="unassigned", name="Unassigned")
+        other = put_document(self.study, "unassigned", "Unassigned", "Other", {}, [other_case])
+        self.assertEqual(self.post(url, dict(document=other.pk, revision=0, no_findings=True)).status_code, 404)
+        self.assertFalse(self.assignment.document_no_findings.exists())
+
+    def test_legacy_case_declarations_keep_their_provenance(self):
+        from .models import DocumentNoFindings
+        from .services import snapshot_document_outcomes, reopen_assignment
+
+        first = submit(self.assignment.pk, self.alice.pk, 0)
+        old = deepcopy(first.snapshot)
+        old.pop("document_outcomes")
+        old["no_findings"] = True
+        historical = Submission.objects.create(assignment=self.assignment, snapshot=old)
+        self.assignment.legacy_case_no_findings = True
+        self.assignment.save(update_fields=["legacy_case_no_findings"])
+        DocumentNoFindings.objects.create(assignment=self.assignment, document=self.document,
+                                         origin="legacy_case", recorded_at=None)
+        outcome = self.assignment.document_no_findings.get()
+        self.assertEqual(outcome.document_id, self.document.pk)
+        self.assertEqual(outcome.origin, "legacy_case")
+        self.assertIsNone(outcome.recorded_at)
+        historical.refresh_from_db()
+        self.assertEqual(historical.snapshot, old)
+        self.assertEqual(snapshot_document_outcomes(old)[0]["origin"], "legacy_case")
+        self.assertEqual(old, historical.snapshot)
+        reopen_assignment(self.assignment.pk, self.alice.pk, 1, "coder")
+        url = f"/api/assignments/{self.assignment.pk}/no-findings/"
+        self.assertEqual(self.post(url, dict(document=self.document.pk, revision=2, no_findings=False)).status_code, 200)
+        self.assertEqual(self.annotate(revision=3).status_code, 200)
 
     def test_isolation_unicode_overlap_and_stale_save(self):
         self.assertEqual(self.annotate().status_code, 200)

@@ -51,7 +51,7 @@ class BrowserWorkflowTests(StaticLiveServerTestCase):
             self.assertFalse(errors)
             browser.close()
         snapshot = Submission.objects.get(assignment__session=session).snapshot
-        self.assertTrue(snapshot["no_findings"])
+        self.assertTrue(snapshot["document_outcomes"][0]["no_findings"])
         self.assertEqual(snapshot["annotations"], [])
 
     def test_assignment_to_codebook_merge(self):

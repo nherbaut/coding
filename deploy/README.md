@@ -39,6 +39,12 @@ Private coder links, coder APIs, static assets and `/healthz/` use the independe
 
 The proxy trusts only `192.168.1.60/32` as configured in the environment. If an additional proxy is introduced, explicitly update the trusted peer addresses. Never use a universal trusted range.
 
+## Document outcome migration
+
+The document-level Nothing to code release uses incremental migration `0009_documentnofindings`. It retains the previous case declaration as historical metadata, creates per-document declarations with `legacy_case` origin, and leaves immutable submissions and reports unchanged. The live case result is computed from all assigned documents. Do not reset the application schema for this update.
+
+Deploy the web, mailer and GitHub sync services together. Pull the image, stop `coding-mailer` and `coding-github-sync`, recreate `coding` so startup applies the migration, then recreate the workers after web health succeeds. This prevents old workers from projecting new document outcomes with the former case-level semantics.
+
 ## Maintenance
 
 To change the database password, update PostgreSQL's `coding` role and `/home/nherbaut/server/coding.env`, then recreate only the coding service. To rotate the proxy secret, update both the rendered Traefik file and `coding.env`, then recreate the coding service. Keep `DJANGO_SECRET_KEY` stable across routine image updates so that existing private-link sessions continue working.

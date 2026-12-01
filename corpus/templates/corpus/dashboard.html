@@ -102,7 +102,7 @@
     <tr>
       <td>{{ a.session.coder }}</td>
       <td>{{ a.case.name }}</td>
-      <td>{% if a.locked %}Submitted{% else %}In progress{% endif %}{% if a.no_findings %} · Nothing to code{% endif %}</td>
+      <td>{% if a.locked %}Submitted{% else %}In progress{% endif %}{% if a.no_findings %} · Nothing to code (all documents){% else %}{% with count=a.document_no_findings.count %}{% if count %} · {{ count }} document{{ count|pluralize }}: Nothing to code{% endif %}{% endwith %}{% endif %}</td>
       <td>
         {% if a.locked %}
         <form method="post">

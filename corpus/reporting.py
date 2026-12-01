@@ -17,7 +17,11 @@ from .models import (
     Submission,
     Study,
 )
-from .services import serialize_annotations
+from .services import (
+    serialize_annotations,
+    serialize_document_outcomes,
+    snapshot_document_outcomes,
+)
 
 
 @transaction.atomic
@@ -102,6 +106,7 @@ def capture_report(study, filters):
                     content=deepcopy(assignment.session.instructions.content),
                 ),
                 no_findings=assignment.no_findings,
+                document_outcomes=serialize_document_outcomes(assignment),
                 annotations=serialize_annotations(assignment),
             )
             document_ids = list(assignment.documents.values_list("pk", flat=True))
@@ -126,6 +131,13 @@ def capture_report(study, filters):
                 continue
         allowed = {d["id"] for d in documents}
         annotations = [a for a in snapshot["annotations"] if a["document"] in allowed]
+        outcomes = [
+            o for o in snapshot_document_outcomes(snapshot) if o["document"] in allowed
+        ]
+        for document in documents:
+            document["no_findings"] = any(
+                o["document"] == document["id"] for o in outcomes
+            )
         # Current work is never assigned a mapping from an older submitted book.
         mappings = deepcopy(audit.mappings) if audit else {}
         records.append(
@@ -145,6 +157,12 @@ def capture_report(study, filters):
                 case_metadata=snapshot.get("case_metadata", {}),
                 documents=documents,
                 no_findings=snapshot.get("no_findings", False),
+                document_outcomes=outcomes,
+                no_findings_scope=(
+                    "computed_case"
+                    if "document_outcomes" in snapshot
+                    else "legacy_case"
+                ),
                 annotations=annotations,
                 codebook=snapshot["codebook"],
                 base_revision=snapshot["base"],
