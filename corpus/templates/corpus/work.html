@@ -1,17 +1,28 @@
 {% extends 'corpus/base.html' %}{% load static %}{% block body_class %}coder-workspace{% endblock %}{% block navigation %}<span
   >{{ coder }}</span
-><span>{{ study.title }}</span><button id="open-instructions" class="secondary">Questions and guidelines</button><a href="{{ personal_export_url }}">Export YAML</a
-><a href="{{ codebook_view_url }}" target="_blank" rel="noopener">View codebook</a><button id="open-book" class="secondary">Edit codebook</button>{% endblock %}{% block content %}
+><span>{{ study.title }}</span><button id="open-instructions" class="secondary">Questions and guidelines</button><a data-coding-only href="{{ personal_export_url }}">Export YAML</a
+><a data-coding-only href="{{ codebook_view_url }}" target="_blank" rel="noopener">View codebook</a><button data-coding-only id="open-book" class="secondary">Edit codebook</button>{% endblock %}{% block content %}
 <link rel="stylesheet" href="{% static 'corpus/markdown.css' %}">
 <form hidden>{% csrf_token %}</form>
-<div id="workspace-config" data-api-base="{{ api_base }}"></div>
-{% if admin_coding %}<div class="notice admin-coding-notice">Admin coding · These are real annotations included in study reports. Your personal codebook is independent of the shared editor. <a href="{% url 'dashboard' study.pk %}">Return to study</a></div>{% endif %}
+<div id="workspace-config" data-api-base="{{ api_base }}" data-session="{{ coder_session_id }}"></div>
+{% if admin_coding %}<div class="notice admin-coding-notice" data-coding-only>Admin coding · These are real annotations included in study reports. Your personal codebook is independent of the shared editor. <a href="{% url 'dashboard' study.pk %}">Return to study</a></div>{% endif %}
 <div class="workbar">
+  <div class="workspace-modes" role="group" aria-label="Workspace mode">
+    <button id="read-mode" disabled class="secondary" aria-pressed="false">Read</button>
+    <button id="code-mode" disabled aria-pressed="true">Code</button>
+  </div>
+  <div id="reading-navigation" hidden>
+    <span id="reading-item-title"></span>
+    <button id="previous-item" class="secondary">Previous</button>
+    <button id="browse-items" class="secondary">Browse items</button>
+    <button id="next-item" class="secondary">Next</button>
+    <span id="reading-position" role="status"></span>
+  </div>
   <strong id="case-title">Loading workspace…</strong
-  ><span id="save-status" role="status"></span
-  ><button id="unsubmit-case" class="secondary" hidden>Unsubmit case</button><button id="submit-case">Submit case</button><button id="next-case" class="secondary" hidden>Next case</button><span id="completion-status" role="status"></span>
+  ><span data-coding-only id="save-status" role="status"></span
+  ><button data-coding-only id="unsubmit-case" class="secondary" hidden>Unsubmit case</button><button data-coding-only id="submit-case">Submit case</button><button data-coding-only id="next-case" class="secondary" hidden>Next case</button><span data-coding-only id="completion-status" role="status"></span>
 </div>
-<div class="notice" id="analysis-outcome" hidden>
+<div class="notice" data-coding-only id="analysis-outcome" hidden>
   <label><input type="checkbox" id="no-findings"> Nothing to code in this case</label>
   <p id="no-findings-help">I reviewed all documents in this case and found no relevant passages to code. This choice is saved for you; submit the case when finished.</p>
 </div>
@@ -23,14 +34,18 @@
   </aside>
   <section class="reader">
     <h1 id="document-title"></h1>
+    <details id="reading-options" open>
+    <summary>Reading options</summary>
     <details>
       <summary>Document metadata</summary>
       <pre id="metadata"></pre>
     </details>
     <label class="document-view-control">Reading view<select id="document-view" aria-label="Reading view"><option value="rendered">Rendered text</option><option value="source">Source text</option></select></label>
+    </details>
     <div id="document" tabindex="0"></div>
-    <h2>Passage annotations</h2>
-    <div id="annotations"></div>
+    <p id="empty-document" hidden>This document contains no text.</p>
+    <section data-coding-only><h2>Passage annotations</h2>
+    <div id="annotations"></div></section>
   </section>
   <aside class="codes">
     <div class="code-panel-heading"><h2>Code passage</h2><span id="annotation-count" class="annotation-count"></span></div>
@@ -53,6 +68,12 @@
     </div>
   </aside>
 </main>
+<dialog id="reading-browser" aria-labelledby="reading-browser-title">
+  <form method="dialog"><button class="close secondary">Close</button></form>
+  <h2 id="reading-browser-title">Browse assigned items</h2>
+  <label>Find an item<input id="reading-search" type="search" placeholder="Search cases and documents"></label>
+  <div id="reading-items"></div>
+</dialog>
 <div id="annotation-context-menu" class="annotation-context-menu" role="menu" aria-label="Annotation actions" hidden></div>
 <dialog id="definition-dialog" aria-labelledby="definition-title">
   <form method="dialog"><button class="close secondary">Close</button></form>

@@ -4,6 +4,20 @@ const csrf = $("[name=csrfmiddlewaretoken]").value;
 let chosenCodes = new Set();
 const documentViews = new Map();
 const collapsedCodes = new Set();
+let readingMode = false;
+let restoringPosition = false;
+let positionTimer;
+let positionGeneration = 0;
+const readingStorageKey = `corpus-reading:${$("#workspace-config").dataset.session}`;
+let readingHistory;
+try {
+  const saved = JSON.parse(localStorage.getItem(readingStorageKey));
+  readingHistory = saved && typeof saved === "object" && !Array.isArray(saved) &&
+    saved.positions && typeof saved.positions === "object" && !Array.isArray(saved.positions)
+    ? saved : { positions: {} };
+} catch {
+  readingHistory = { positions: {} };
+}
 let state,
   assignment,
   documentVersion,
@@ -42,9 +56,14 @@ async function api(path, body) {
   return data;
 }
 async function reload() {
-  const previous = assignment?.id,
-    doc = documentVersion?.id;
+  if (state) rememberReadingPosition();
+  const previous = assignment?.id ?? readingHistory.last?.assignment,
+    doc = documentVersion?.id ?? readingHistory.last?.document;
   state = await api("/api/state/");
+  const allowedPositions = new Set(state.assignments.flatMap((owner) =>
+    owner.documents.map((doc) => `${owner.id}:${doc.id}`)));
+  readingHistory.positions = Object.fromEntries(Object.entries(readingHistory.positions)
+    .filter(([key]) => allowedPositions.has(key)));
   assignment =
     state.assignments.find((a) => a.id === previous) || state.assignments[0];
   documentVersion =
@@ -72,6 +91,7 @@ async function openDocument(nextAssignment, nextDocument) {
     );
     if (!saved) return;
   }
+  rememberReadingPosition();
   assignment = nextAssignment;
   documentVersion = nextDocument;
   selected = null;
@@ -81,7 +101,27 @@ async function openDocument(nextAssignment, nextDocument) {
   render();
 }
 function render() {
+  clearTimeout(positionTimer);
+  restoringPosition = true;
   closeAnnotationMenu();
+  document.body.classList.toggle("reading-mode", readingMode);
+  $("#read-mode").setAttribute("aria-pressed", String(readingMode));
+  $("#code-mode").setAttribute("aria-pressed", String(!readingMode));
+  $("#read-mode").classList.toggle("secondary", !readingMode);
+  $("#code-mode").classList.toggle("secondary", readingMode);
+  $("#read-mode").disabled = busy;
+  $("#code-mode").disabled = busy;
+  $("#reading-navigation").hidden = !readingMode;
+  $("#reading-item-title").textContent = documentVersion?.name || "No document";
+  const items = readingItems();
+  const itemIndex = items.findIndex((item) => item.assignment === assignment &&
+    item.document.id === documentVersion?.id);
+  $("#previous-item").disabled = busy || itemIndex <= 0;
+  $("#next-item").disabled = busy || !items.length || itemIndex === items.length - 1;
+  $("#browse-items").disabled = busy || !state.assignments.length;
+  $("#reading-position").textContent = itemIndex >= 0
+    ? `${itemIndex + 1} of ${items.length}` : `0 of ${items.length}`;
+  $("#empty-document").hidden = !documentVersion || !!documentVersion.text;
   $("#files").replaceChildren();
   for (const a of state.assignments) {
     const heading = element("h3");
@@ -143,6 +183,7 @@ function render() {
   renderCodes();
   renderAnnotations();
   renderDraftStatus();
+  restoreReadingPosition();
 }
 function applyCodeColors(node, ids) {
   const colors = [
@@ -222,15 +263,18 @@ function renderText() {
   root.replaceChildren();
   if (!documentVersion) return;
   const text = documentVersion.text;
-  let annotations = assignment.annotations.filter(
+  let annotations = readingMode ? [] : assignment.annotations.filter(
     (a) => a.document === documentVersion.id,
   );
-  if (selected?.document === documentVersion.id && hasUnsavedAnnotation()) {
+  if (!readingMode && selected?.document === documentVersion.id && hasUnsavedAnnotation()) {
     annotations = annotations.filter((item) => item.id !== editing);
     annotations.push({ ...selected, codes: [...chosenCodes], preview: true });
   }
+  const position = readingHistory.positions[readingPositionKey()];
+  const storedView = position?.hash === documentVersion.hash && typeof position.formatted === "boolean"
+    ? position.formatted : undefined;
   const formatted =
-    documentViews.get(documentVersion.id) ??
+    documentViews.get(documentVersion.id) ?? storedView ??
     CorpusMarkdown.isMarkdown(
       documentVersion.name,
       documentVersion.metadata,
@@ -738,7 +782,7 @@ function openAnnotationMemos(annotations) {
 }
 function captureSelection(event) {
   if (event.type === "mouseup" && event.button !== 0) return;
-  if (assignment?.locked || assignment?.no_findings || busy) return;
+  if (readingMode || !documentVersion || assignment?.locked || assignment?.no_findings || busy) return;
   const selection = window.getSelection();
   if (!selection.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0),
@@ -771,6 +815,7 @@ function captureSelection(event) {
 }
 $("#document-view").onchange = () => {
   if (!documentVersion) return;
+  rememberReadingPosition();
   documentViews.set(
     documentVersion.id,
     $("#document-view").value === "rendered",
@@ -778,6 +823,7 @@ $("#document-view").onchange = () => {
   renderText();
   renderAnnotations();
   renderDraftStatus();
+  restoreReadingPosition();
 };
 $("#document").addEventListener("mouseup", captureSelection);
 $("#document").addEventListener("keyup", captureSelection);
@@ -1046,12 +1092,144 @@ $("#delete-code").onclick = async () => {
     $("#code-status").textContent = e.message;
   }
 };
+// Reading is a presentation mode over the same assigned, pinned documents.
+function readingItems() {
+  return [...state.assignments]
+    .sort((a, b) => termOrder.compare(a.case, b.case) || a.id - b.id)
+    .flatMap((owner) => [...owner.documents]
+      .sort((a, b) => termOrder.compare(a.name, b.name) || a.id - b.id)
+      .map((document) => ({ assignment: owner, document })));
+}
+function readingPositionKey() {
+  return `${assignment?.id}:${documentVersion?.id}`;
+}
+function persistReadingHistory() {
+  try { localStorage.setItem(readingStorageKey, JSON.stringify(readingHistory)); }
+  catch { /* Storage restrictions must not prevent reading or coding. */ }
+}
+function rememberReadingPosition() {
+  clearTimeout(positionTimer);
+  if (!assignment || restoringPosition) return;
+  readingHistory.last = { assignment: assignment.id, document: documentVersion?.id ?? null };
+  if (documentVersion) {
+    const reader = $(".reader");
+    const mobile = window.matchMedia("(max-width: 720px)").matches;
+    const top = reader.getBoundingClientRect().top + window.scrollY;
+    const extent = mobile ? reader.offsetHeight - window.innerHeight
+      : reader.scrollHeight - reader.clientHeight;
+    const offset = mobile ? window.scrollY - top : reader.scrollTop;
+    readingHistory.positions[readingPositionKey()] = {
+      hash: documentVersion.hash,
+      formatted: $("#document-view").value === "rendered",
+      progress: Math.min(1, Math.max(0, extent > 0 ? offset / extent : 0)),
+    };
+  }
+  persistReadingHistory();
+}
+function restoreReadingPosition() {
+  restoringPosition = true;
+  const generation = ++positionGeneration;
+  const position = readingHistory.positions[readingPositionKey()];
+  const progress = documentVersion && position?.hash === documentVersion.hash &&
+    typeof position.progress === "number" && Number.isFinite(position.progress)
+    ? Math.max(0, Math.min(1, position.progress)) : 0;
+  if (assignment) {
+    readingHistory.last = { assignment: assignment.id, document: documentVersion?.id ?? null };
+    persistReadingHistory();
+  }
+  requestAnimationFrame(() => {
+    if (generation !== positionGeneration) return;
+    const reader = $(".reader");
+    if (window.matchMedia("(max-width: 720px)").matches) {
+      // Leave the toolbar visible when starting a document.
+      window.scrollTo(0, progress ? reader.getBoundingClientRect().top + window.scrollY +
+        progress * Math.max(0, reader.offsetHeight - window.innerHeight) : 0);
+    } else reader.scrollTop = progress * Math.max(0, reader.scrollHeight - reader.clientHeight);
+    requestAnimationFrame(() => {
+      if (generation === positionGeneration) restoringPosition = false;
+    });
+  });
+}
+async function switchWorkspaceMode(read) {
+  if (!state || busy || readingMode === read) return;
+  if (read && hasUnsavedAnnotation()) {
+    if (!editing) {
+      if (!confirm("Discard this unsaved annotation and switch to reading?")) return;
+    } else {
+      clearTimeout(autosaveTimer);
+      if (!await saveAnnotation({ ...selected, id: editing,
+        codes: [...chosenCodes], memo: $("#memo").value }, true)) return;
+    }
+  }
+  clearTimeout(autosaveTimer);
+  rememberReadingPosition();
+  selected = null;
+  editing = null;
+  chosenCodes.clear();
+  $("#memo").value = "";
+  readingMode = read;
+  $("#reading-options").open = !read;
+  render();
+}
+function browseReadingItems() {
+  const root = $("#reading-items");
+  root.replaceChildren();
+  const query = $("#reading-search").value.trim().toLocaleLowerCase();
+  const items = readingItems();
+  for (const owner of [...state.assignments].sort((a, b) => termOrder.compare(a.case, b.case) || a.id - b.id)) {
+    const matches = items.filter((item) => item.assignment === owner &&
+      `${owner.case} ${item.document.name}`.toLocaleLowerCase().includes(query));
+    if (!matches.length && (owner.documents.length || !owner.case.toLocaleLowerCase().includes(query))) continue;
+    const group = element("section");
+    group.append(element("h3", owner.case));
+    if (!owner.documents.length) {
+      const empty = element("button", "No text documents assigned", "secondary");
+      empty.onclick = () => { $("#reading-browser").close(); openDocument(owner, undefined); };
+      group.append(empty);
+    }
+    for (const item of matches) {
+      const button = element("button", item.document.name, "secondary");
+      if (owner === assignment && item.document.id === documentVersion?.id)
+        button.setAttribute("aria-current", "page");
+      button.onclick = () => {
+        $("#reading-browser").close();
+        openDocument(owner, item.document);
+      };
+      group.append(button);
+    }
+    root.append(group);
+  }
+  if (!root.childElementCount) root.append(element("p", "No items match your search."));
+}
+$("#read-mode").onclick = () => switchWorkspaceMode(true);
+$("#code-mode").onclick = () => switchWorkspaceMode(false);
+$("#browse-items").onclick = () => {
+  $("#reading-search").value = "";
+  browseReadingItems();
+  $("#reading-browser").showModal();
+  $("#reading-search").focus();
+};
+$("#reading-search").oninput = browseReadingItems;
+for (const [id, delta] of [["previous-item", -1], ["next-item", 1]]) {
+  $(`#${id}`).onclick = () => {
+    if (busy) return;
+    const items = readingItems();
+    const index = items.findIndex((item) => item.assignment === assignment && item.document.id === documentVersion?.id);
+    const next = index < 0 && delta > 0 ? items[0] : items[index + delta];
+    if (next) openDocument(next.assignment, next.document);
+  };
+}
+for (const target of [$(".reader"), window]) target.addEventListener("scroll", () => {
+  if (restoringPosition) return;
+  clearTimeout(positionTimer);
+  positionTimer = setTimeout(rememberReadingPosition, 150);
+}, { passive: true });
 reload().catch((e) => status(e.message, true));
 // Changes to an existing annotation save after a brief pause.
 let autosaveTimer;
 function scheduleAutosave() {
   clearTimeout(autosaveTimer);
-  if (!editing || !selected || assignment?.locked) return;
+  if (readingMode || !editing || !selected || assignment?.locked) return;
   const identity = editing,
     caseId = assignment.id;
   status("Unsaved changes…");
@@ -1079,6 +1257,7 @@ $("#memo").addEventListener("input", () => {
 $("#code-tree").addEventListener("change", scheduleAutosave);
 
 window.addEventListener("beforeunload", (event) => {
+  rememberReadingPosition();
   const memoDirty = [
     ...document.querySelectorAll("#memo-editors textarea"),
   ].some((input) => input.value !== input.dataset.savedValue);
