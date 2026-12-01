@@ -672,3 +672,13 @@ button.study-delete-confirm{background:#b42318;border-color:#b42318;color:#fff}.
 .reading-mode .workbar { position: sticky; top: 0; z-index: 5; background: #f5f6f2; }
 #reading-item-title { font-weight: 600; overflow-wrap: anywhere; max-width: 240px; }
 @media (max-width: 720px) { #reading-item-title { width: 100%; max-width: none; } }
+
+/* Section folding is applied only to the clean rendered reading view. */
+.reading-section-heading { display: flex; align-items: baseline; gap: 8px; }
+.reading-section-heading > :is(h1, h2, h3, h4, h5, h6) { margin: 0 !important; min-width: 0; }
+.reading-section-heading { margin: 1em 0 .45em; }
+.reading-section-toggle { flex: 0 0 auto; padding: 2px 6px; min-width: 30px; min-height: 30px; font-size: 16px; }
+.reading-section-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.reading-section-content[hidden] { display: none; }
+#section-folding-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#section-folding-controls[hidden] { display: none; }

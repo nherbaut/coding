@@ -4,6 +4,7 @@ const csrf = $("[name=csrfmiddlewaretoken]").value;
 let chosenCodes = new Set();
 const documentViews = new Map();
 const collapsedCodes = new Set();
+const readingSectionFolds = new Map();
 let readingMode = false;
 let restoringPosition = false;
 let positionTimer;
@@ -264,6 +265,7 @@ function renderDraftStatus() {
 function renderText() {
   const root = $("#document");
   root.replaceChildren();
+  $("#section-folding-controls").hidden = true;
   if (!documentVersion) return;
   const text = documentVersion.text;
   let annotations = readingMode ? [] : assignment.annotations.filter(
@@ -339,6 +341,69 @@ function renderText() {
     },
     formatted,
   );
+  $("#section-folding-controls").hidden = true;
+  if (readingMode && formatted) foldReadingSections(root);
+}
+function collapsedReadingSections() {
+  const key = `${readingPositionKey()}:${documentVersion.hash}`;
+  if (!readingSectionFolds.has(key)) {
+    const saved = readingHistory.positions[readingPositionKey()];
+    const indexes = saved?.hash === documentVersion.hash && Array.isArray(saved.collapsedSections)
+      ? saved.collapsedSections.filter((i) => Number.isInteger(i) && i >= 0) : [];
+    readingSectionFolds.set(key, new Set(indexes));
+  }
+  return readingSectionFolds.get(key);
+}
+function setReadingSection(section, collapsed) {
+  const toggle = section.querySelector(":scope > .reading-section-heading > button");
+  const content = section.querySelector(":scope > .reading-section-content");
+  const index = Number(section.dataset.sectionIndex);
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", `${collapsed ? "Expand" : "Collapse"} section: ${toggle.dataset.heading}`);
+  toggle.textContent = collapsed ? "▸" : "▾";
+  content.hidden = collapsed;
+  if (collapsed) collapsedReadingSections().add(index);
+  else collapsedReadingSections().delete(index);
+}
+function foldReadingSections(root) {
+  const nodes = [...root.childNodes];
+  const stack = [];
+  let index = 0;
+  const collapsed = collapsedReadingSections();
+  for (const node of nodes) {
+    if (/^H[1-6]$/.test(node.nodeName)) {
+      const level = Number(node.nodeName[1]);
+      while (stack.length && stack.at(-1).level >= level) stack.pop();
+      const section = element("section", undefined, "reading-section");
+      section.dataset.sectionIndex = index;
+      const heading = element("div", undefined, "reading-section-heading");
+      const toggle = element("button", undefined, "reading-section-toggle secondary");
+      toggle.type = "button";
+      toggle.dataset.heading = node.textContent;
+      const content = element("div", undefined, "reading-section-content");
+      content.id = `reading-section-${documentVersion.id}-${index}`;
+      toggle.setAttribute("aria-controls", content.id);
+      heading.append(toggle, node);
+      section.append(heading, content);
+      (stack.at(-1)?.content || root).append(section);
+      setReadingSection(section, collapsed.has(index));
+      toggle.onclick = () => {
+        setReadingSection(section, !content.hidden);
+        rememberReadingPosition();
+      };
+      stack.push({level, content});
+      index++;
+    } else (stack.at(-1)?.content || root).append(node);
+  }
+  $("#section-folding-controls").hidden = !index;
+}
+for (const [id, collapsed] of [["expand-sections", false], ["collapse-sections", true]]) {
+  $(`#${id}`).onclick = () => {
+    if (!readingMode || !documentVersion) return;
+    for (const section of $("#document").querySelectorAll(".reading-section"))
+      setReadingSection(section, collapsed);
+    rememberReadingPosition();
+  };
 }
 const termOrder = new Intl.Collator("en", {
   sensitivity: "base",
@@ -1128,6 +1193,7 @@ function rememberReadingPosition() {
     readingHistory.positions[readingPositionKey()] = {
       hash: documentVersion.hash,
       formatted: $("#document-view").value === "rendered",
+      collapsedSections: [...collapsedReadingSections()],
       progress: Math.min(1, Math.max(0, extent > 0 ? offset / extent : 0)),
     };
   }

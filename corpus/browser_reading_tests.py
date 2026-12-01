@@ -91,6 +91,158 @@ class ReadingBrowserTests(StaticLiveServerTestCase):
             "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
         )
 
+    def test_markdown_sections_fold_only_in_rendered_reading_mode(self):
+        from playwright.sync_api import sync_playwright, expect
+
+        source = (
+            "Prelude outside sections.\n\n# Overview\n\nIntroduction.\n\n"
+            "## Setup\n\nSetup paragraph.\n\n#### Deep\n\nDeep paragraph.\n\n"
+            "## Results\n\nResults paragraph.\n\n# Appendix\n\n"
+            "```markdown\n## Not a section\n```\n\nAppendix paragraph.\n\n"
+            "## Setup\n\nDuplicate setup paragraph.\n"
+        )
+        version = put_document(
+            self.study, "sections", "Sections.md", source, {}, [self.alpha]
+        )
+        owner = self.other.assignment_set.get(case=self.alpha)
+        owner.documents.add(version)
+        with sync_playwright() as playwright:
+            browser = self.launch(playwright)
+            page = browser.new_page(viewport=dict(width=1280, height=900))
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(self.live_server_url + self.other_link)
+            page.locator("#read-mode").click()
+            page.locator("#browse-items").click()
+            page.get_by_label("Find an item").fill("Sections.md")
+            page.get_by_role("button", name="Sections.md", exact=True).click()
+            expect(page.locator("#document .reading-section-toggle")).to_have_count(6)
+            expect(
+                page.locator("#document").get_by_text(
+                    "Prelude outside sections.", exact=True
+                )
+            ).to_be_visible()
+            setup = page.get_by_role(
+                "button", name="Collapse section: Setup", exact=True
+            ).first
+            setup.click()
+            expect(
+                page.locator("#document").get_by_text("Setup paragraph.", exact=True)
+            ).to_be_hidden()
+            expect(
+                page.locator("#document").get_by_text("Deep paragraph.", exact=True)
+            ).to_be_hidden()
+            expect(
+                page.locator("#document").get_by_text("Results paragraph.", exact=True)
+            ).to_be_visible()
+            page.get_by_role("button", name="Expand section: Setup", exact=True).focus()
+            page.keyboard.press("Enter")
+            expect(
+                page.locator("#document").get_by_text("Setup paragraph.", exact=True)
+            ).to_be_visible()
+            page.get_by_role(
+                "button", name="Collapse section: Deep", exact=True
+            ).click()
+            page.get_by_role(
+                "button", name="Collapse section: Overview", exact=True
+            ).click()
+            expect(
+                page.locator("#document").get_by_text("Introduction.", exact=True)
+            ).to_be_hidden()
+            expect(
+                page.locator("#document").get_by_text("Results paragraph.", exact=True)
+            ).to_be_hidden()
+            expect(
+                page.locator("#document").get_by_text("Appendix paragraph.", exact=True)
+            ).to_be_visible()
+            page.get_by_role(
+                "button", name="Expand section: Overview", exact=True
+            ).click()
+            expect(
+                page.locator("#document").get_by_text("Deep paragraph.", exact=True)
+            ).to_be_hidden()
+            page.get_by_role(
+                "button", name="Collapse section: Setup", exact=True
+            ).last.click()
+            page.locator("#code-mode").click()
+            expect(page.locator("#document .reading-section-toggle")).to_have_count(0)
+            expect(
+                page.locator("#document").get_by_text("Deep paragraph.", exact=True)
+            ).to_be_visible()
+            expect(page.locator("#section-folding-controls")).to_be_hidden()
+            # Coding still selects the original source span after a reading-mode fold.
+            page.locator("#document").get_by_text(
+                "Setup paragraph.", exact=True
+            ).evaluate(
+                "node => { window.getSelection().selectAllChildren(node); node.dispatchEvent(new MouseEvent('mouseup', {bubbles:true})); }"
+            )
+            expect(page.locator("#selection")).to_have_text("Setup paragraph.")
+            page.get_by_role("checkbox", name="Human review", exact=True).check()
+            page.locator("#save-annotation").click()
+            expect(page.locator("#annotation-count")).to_have_text("1 saved annotation")
+            state = page.evaluate("fetch('/api/state/').then(r=>r.json())")
+            saved = next(
+                a
+                for a in state["assignments"][0]["annotations"]
+                if a["document"] == version.pk
+            )
+            self.assertEqual(source[saved["start"] : saved["end"]], "Setup paragraph.")
+            page.locator("#read-mode").click()
+            expect(
+                page.get_by_role("button", name="Expand section: Deep", exact=True)
+            ).to_have_count(1)
+            expect(
+                page.get_by_role("button", name="Expand section: Setup", exact=True)
+            ).to_have_count(1)
+            page.locator("#reading-options > summary").click()
+            page.get_by_label("Reading view", exact=True).select_option("source")
+            expect(page.locator("#document .reading-section-toggle")).to_have_count(0)
+            expect(page.locator("#section-folding-controls")).to_be_hidden()
+            expect(page.locator("#document")).to_have_text(source)
+            page.get_by_label("Reading view", exact=True).select_option("rendered")
+            expect(
+                page.get_by_role("button", name="Expand section: Deep", exact=True)
+            ).to_have_count(1)
+            page.locator("#collapse-sections").click()
+            expect(
+                page.locator('#document .reading-section-toggle[aria-expanded="true"]')
+            ).to_have_count(0)
+            expect(
+                page.locator("#document").get_by_text(
+                    "Prelude outside sections.", exact=True
+                )
+            ).to_be_visible()
+            page.locator("#expand-sections").click()
+            expect(
+                page.locator('#document .reading-section-toggle[aria-expanded="false"]')
+            ).to_have_count(0)
+            page.get_by_role(
+                "button", name="Collapse section: Results", exact=True
+            ).click()
+            page.reload()
+            expect(page.locator("#code-mode")).to_have_attribute("aria-pressed", "true")
+            page.locator("#read-mode").click()
+            expect(
+                page.get_by_role("button", name="Expand section: Results", exact=True)
+            ).to_be_visible()
+            page.locator("#previous-item").click()
+            expect(page.locator("#document-title")).to_have_text("B.txt")
+            expect(page.locator("#section-folding-controls")).to_be_hidden()
+            page.locator("#next-item").click()
+            expect(
+                page.get_by_role("button", name="Expand section: Results", exact=True)
+            ).to_be_visible()
+            page.screenshot(path="/tmp/reading-sections-desktop.png", full_page=True)
+            page.set_viewport_size(dict(width=390, height=844))
+            page.screenshot(path="/tmp/reading-sections-mobile.png")
+            self.assertLessEqual(
+                page.evaluate("document.documentElement.scrollWidth"), 390
+            )
+            self.assertEqual(errors, [])
+            browser.close()
+        version.refresh_from_db()
+        self.assertEqual(version.text, source)
+
     def test_clean_reading_navigation_and_no_coding_writes(self):
         from playwright.sync_api import sync_playwright, expect
 
