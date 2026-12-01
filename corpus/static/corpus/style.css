@@ -617,3 +617,30 @@ button.study-delete-confirm{background:#b42318;border-color:#b42318;color:#fff}.
 .upload-coders label { padding:8px 0; margin:0; }
 .upload-coders { margin:18px 0; }
 .corpus-upload pre { max-height:240px; overflow:auto; }
+
+/* Coder workflow and progress */
+.workbar { flex-wrap: wrap; gap: 12px; }
+#completion-status, #case-progress { color: #53635a; font-size: 13px; }
+#completion-status:empty { display: none; }
+#files .case-button { padding: 10px; }
+.case-name, .case-badges, .case-button small { display: block; }
+.case-name { font-weight: 600; }
+.case-button small { margin-top: 5px; }
+.case-status { display: inline-block; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; margin: 5px 4px 0 0; }
+#coding-steps { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-left: 18px; font-size: 12px; color: #617468; margin: 0 0 12px; }
+#coding-steps li[aria-current="step"] { color: #23533c; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+#coding-steps[hidden] { display: none; }
+.code-row label { min-width: 0; overflow-wrap: anywhere; }
+.code-row .code-toggle, .code-row .definition-button { flex: 0 0 auto; min-width: 24px; min-height: 28px; }
+.definition-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+#definition-dialog { width: min(700px, 95vw); }
+#definition-path { color: #617468; overflow-wrap: anywhere; }
+.definition-reference { padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.definition-reference dt { font-weight: 600; text-transform: capitalize; margin-top: 6px; }
+.definition-reference dd { margin: 3px 0 10px; overflow-wrap: anywhere; }
+@media (min-width: 721px) {
+  body.coder-workspace { height: 100dvh; display: flex; flex-direction: column; }
+  .coder-workspace > header, .coder-workspace > .workbar, .coder-workspace > .notice { flex-shrink: 0; }
+  .coder-workspace .workspace { flex: 1; min-height: 0; height: auto; }
+  .coder-workspace .codes { overflow-y: auto; }
+}

@@ -7,7 +7,7 @@
     <title>Corpus · Research coding</title>
     <link rel="stylesheet" href="{% static 'corpus/style.css' %}" />
   </head>
-  <body>
+  <body class="{% block body_class %}{% endblock %}">
     <header>
       <a href="/">Corpus</a><span>Research coding workspace</span>
       <nav>{% block navigation %}{% endblock %}{% if request.user.is_authenticated or coder %}<form method="post" action="{% url 'logout' %}" class="logout-form">{% csrf_token %}<button class="secondary">Log out</button></form>{% endif %}</nav>

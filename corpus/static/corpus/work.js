@@ -3,6 +3,7 @@ const $ = (selector) => document.querySelector(selector);
 const csrf = $("[name=csrfmiddlewaretoken]").value;
 let chosenCodes = new Set();
 const documentViews = new Map();
+const collapsedCodes = new Set();
 let state,
   assignment,
   documentVersion,
@@ -64,9 +65,7 @@ async function openDocument(nextAssignment, nextDocument) {
       {
         ...selected,
         id: editing,
-        codes: [...$("#code-tree").querySelectorAll("input:checked")].map(
-          (node) => node.value,
-        ),
+        codes: [...chosenCodes],
         memo: $("#memo").value,
       },
       true,
@@ -86,10 +85,14 @@ function render() {
   $("#files").replaceChildren();
   for (const a of state.assignments) {
     const heading = element("h3");
-    const caseButton = element(
-      "button",
-      a.case + (a.locked ? " · Submitted" : "") + (a.no_findings ? " · Nothing to code" : ""),
-    );
+    const caseButton = element("button", undefined, "case-button");
+    if (a.id === assignment?.id) caseButton.classList.add("active");
+    caseButton.append(element("span", a.case, "case-name"));
+    const badges = element("span", undefined, "case-badges");
+    badges.append(element("span", a.locked ? "Submitted" : "In progress", "case-status"));
+    if (a.no_findings) badges.append(element("span", "Nothing to code", "case-status"));
+    caseButton.append(badges, element("small",
+      `${a.annotations.length} saved annotation${a.annotations.length === 1 ? "" : "s"}`));
     caseButton.onclick = () => openDocument(a, a.documents[0]);
     heading.append(caseButton);
     $("#files").append(heading);
@@ -103,6 +106,12 @@ function render() {
       $("#files").append(b);
     }
   }
+  const submittedCount = state.assignments.filter((a) => a.locked).length;
+  $("#case-progress").textContent = `${submittedCount} / ${state.assignments.length} cases submitted`;
+  $("#next-case").hidden = !assignment?.locked || !nextUnsubmittedCase();
+  $("#next-case").disabled = busy;
+  $("#completion-status").textContent = state.assignments.length &&
+    submittedCount === state.assignments.length ? "All cases submitted" : "";
   $("#analysis-outcome").hidden = !assignment;
   $("#no-findings").checked = !!assignment?.no_findings;
   $("#no-findings").disabled = !assignment || assignment.locked || busy ||
@@ -182,10 +191,20 @@ function renderDraftStatus() {
       ? chosenCodes.size
         ? "Unsaved annotation. Click Save annotation to keep this highlight."
         : "Choose a code, then click Save annotation."
-      : "";
-  $("#selection").hidden = !selected || !chosenCodes.size;
+      : assignment?.no_findings
+        ? "Nothing to code saved. Submit this case when finished."
+        : editing ? "Annotation saved. Changes to this annotation save automatically."
+          : assignment ? "Select a passage to start a new annotation." : "";
+  const canCode = assignment && !assignment.locked && !assignment.no_findings && documentVersion;
+  $("#coding-steps").hidden = !canCode;
+  const currentStep = !selected ? 0 : !chosenCodes.size ? 1 : 2;
+  [...$("#coding-steps").children].forEach((step, index) => {
+    if (canCode && index === currentStep) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  });
+  $("#selection").hidden = !selected;
   $("#selection").textContent =
-    selected && chosenCodes.size
+    selected
       ? CorpusMarkdown.visibleText(
           $("#document"),
           selected.start,
@@ -319,45 +338,132 @@ function renderCodes() {
   const root = $("#code-tree");
   const chosen = chosenCodes;
   root.replaceChildren();
-  const search = $("#code-search").value.toLowerCase();
-  for (const { code, depth } of hierarchyEntries(state.codebook.codes)) {
-    if (
-      (!code.archived || (editing && chosen.has(code.id))) &&
-      (!search || code.name.toLowerCase().includes(search))
-    ) {
-      const row = element("div", undefined, "code-row");
-      row.style.paddingLeft = Math.min(depth, 6) * 12 + "px";
-      const label = element("label");
-      if (code.kind === "code") {
-        const input = element("input");
-        input.type = "checkbox";
-        input.value = code.id;
-        input.checked = chosen.has(code.id);
-        input.disabled = !selected || !!assignment?.locked || !!code.archived;
-        input.onchange = () => {
-          if (input.checked) chosenCodes.add(code.id);
-          else chosenCodes.delete(code.id);
-          renderText();
-          renderDraftStatus();
-          if (input.checked) bounceSaveButton();
-        };
-        label.append(input);
-        const swatch = element("span", undefined, "code-swatch");
-        swatch.style.backgroundColor = state.colors[code.id];
-        swatch.setAttribute("aria-hidden", "true");
-        label.append(swatch);
+  const search = $("#code-search").value.trim().toLowerCase();
+  const entries = hierarchyEntries(state.codebook.codes);
+  const visible = entries.filter(({code}) => !code.archived || (editing && chosen.has(code.id)));
+  const byId = new Map(entries.map(({code}) => [code.id, code]));
+  const matched = new Set();
+  for (const {code} of visible) {
+    if (search && code.name.toLowerCase().includes(search)) {
+      let term = code;
+      while (term) {
+        matched.add(term.id);
+        term = byId.get(term.parent);
       }
-      label.append(document.createTextNode(code.name));
-      label.title = code.memo;
-      row.append(label);
-      const edit = element("button", "⋯", "secondary");
-      edit.setAttribute("aria-label", "Edit " + code.name);
-      edit.onclick = () => openCode(code);
-      row.append(edit);
-      root.append(row);
     }
   }
+  for (const { code, depth, path } of visible) {
+    let ancestor = byId.get(code.parent);
+    let collapsed = false;
+    while (ancestor) {
+      if (collapsedCodes.has(ancestor.id)) collapsed = true;
+      ancestor = byId.get(ancestor.parent);
+    }
+    if (search ? !matched.has(code.id) : collapsed) continue;
+    const row = element("div", undefined, "code-row");
+    row.dataset.codeId = code.id;
+    row.style.paddingLeft = Math.min(depth, 6) * 12 + "px";
+    const hasChildren = visible.some(({code: child}) => child.parent === code.id);
+    if (hasChildren) {
+      const toggle = element("button", !search && collapsedCodes.has(code.id) ? "▸" : "▾", "code-toggle secondary");
+      toggle.type = "button";
+      toggle.setAttribute("aria-label", `Toggle ${code.name}`);
+      toggle.setAttribute("aria-expanded", String(!!search || !collapsedCodes.has(code.id)));
+      toggle.disabled = !!search;
+      toggle.onclick = () => {
+        if (collapsedCodes.has(code.id)) collapsedCodes.delete(code.id);
+        else collapsedCodes.add(code.id);
+        renderCodes();
+        root.querySelector(`[data-code-id="${code.id}"] .code-toggle`)?.focus();
+      };
+      row.append(toggle);
+    }
+    const label = element("label");
+    if (code.kind === "code") {
+      const input = element("input");
+      input.type = "checkbox";
+      input.value = code.id;
+      input.checked = chosen.has(code.id);
+      input.disabled = !selected || !!assignment?.locked || !!code.archived;
+      input.onchange = () => {
+        if (input.checked) chosenCodes.add(code.id);
+        else chosenCodes.delete(code.id);
+        renderText();
+        renderDraftStatus();
+        if (input.checked) bounceSaveButton();
+      };
+      label.append(input);
+      const swatch = element("span", undefined, "code-swatch");
+      swatch.style.backgroundColor = state.colors[code.id];
+      swatch.setAttribute("aria-hidden", "true");
+      label.append(swatch);
+    }
+    label.append(document.createTextNode(code.name));
+    label.title = code.memo;
+    row.append(label);
+    const definition = element("button", "ⓘ", "secondary definition-button");
+    definition.type = "button";
+    definition.setAttribute("aria-label", "View definition of " + code.name);
+    definition.onclick = () => showDefinition(code, path);
+    row.append(definition);
+    const edit = element("button", "⋯", "secondary");
+    edit.setAttribute("aria-label", "Edit " + code.name);
+    edit.onclick = () => openCode(code);
+    row.append(edit);
+    root.append(row);
+  }
 }
+
+function referenceDetails(value) {
+  if (Array.isArray(value)) {
+    const list = element("ul");
+    for (const item of value) {
+      const entry = element("li");
+      entry.append(referenceDetails(item));
+      list.append(entry);
+    }
+    return list;
+  }
+  if (value && typeof value === "object") {
+    const details = element("dl", undefined, "definition-reference");
+    for (const [key, content] of Object.entries(value)) {
+      const field = element("dd");
+      field.append(referenceDetails(content));
+      details.append(element("dt", key.replaceAll("_", " ")), field);
+    }
+    return details;
+  }
+  return element("span", String(value ?? ""), "definition-text");
+}
+function showDefinition(code, path) {
+  $("#definition-title").textContent = code.name;
+  $("#definition-path").textContent = path;
+  const root = $("#definition-content");
+  root.replaceChildren();
+  root.append(element("h3", "Memo · quoted evidence and citation"),
+    element("p", code.memo || "No memo provided.", "definition-text"));
+  if (code.references?.length) {
+    root.append(element("h3", "References"));
+    for (const reference of code.references)
+      root.append(referenceDetails(reference));
+  }
+  if (code.rationale) root.append(element("h3", "Researcher rationale"),
+    element("p", code.rationale, "definition-text"));
+  $("#definition-dialog").showModal();
+}
+function nextUnsubmittedCase() {
+  if (!assignment) return null;
+  const index = state.assignments.indexOf(assignment);
+  for (let offset = 1; offset < state.assignments.length; offset++) {
+    const next = state.assignments[(index + offset) % state.assignments.length];
+    if (!next.locked) return next;
+  }
+  return null;
+}
+$("#next-case").onclick = () => {
+  const next = nextUnsubmittedCase();
+  if (next) openDocument(next, next.documents[0]);
+};
 function renderAnnotations() {
   const root = $("#annotations");
   root.replaceChildren();
