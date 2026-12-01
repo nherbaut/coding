@@ -171,6 +171,41 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
             self.assertFalse(errors)
             browser.close()
 
+    def test_document_flags_and_derived_case_flag(self):
+        from playwright.sync_api import sync_playwright, expect
+        extra = put_document(self.study, "alpha-second", "Second.txt", "Human review", {}, [self.cases[0]])
+        owner = self.session.assignment_set.get(case=self.cases[0])
+        owner.documents.add(extra)
+        with sync_playwright() as playwright:
+            browser = self.launch(playwright)
+            page = browser.new_page()
+            page.goto(self.live_server_url + self.link)
+            outcome = page.get_by_label("Nothing to code in this document", exact=True)
+            outcome.check()
+            expect(page.locator("#save-status")).to_have_text("Nothing to code saved")
+            expect(page.locator(".case-button.active")).not_to_contain_text("(all documents)")
+            page.locator("#files").get_by_role("button", name="Second.txt", exact=True).click()
+            expect(outcome).not_to_be_checked()
+            expect(outcome).to_be_enabled()
+            self.select_passage(page)
+            page.get_by_role("checkbox", name="Human review", exact=True).check()
+            page.locator("#save-annotation").click()
+            expect(page.locator("#annotation-count")).to_have_text("1 saved annotation")
+            expect(outcome).to_be_disabled()
+            page.locator("#annotations").get_by_role("button", name="Delete", exact=True).click()
+            expect(outcome).to_be_enabled()
+            outcome.check()
+            expect(page.locator("#save-status")).to_have_text("Nothing to code saved")
+            expect(page.locator(".case-button.active")).to_contain_text("Nothing to code (all documents)")
+            page.reload()
+            expect(outcome).to_be_checked()
+            outcome.uncheck()
+            expect(page.locator("#save-status")).to_have_text("Analysis reopened for coding")
+            expect(page.locator(".case-button.active")).not_to_contain_text("(all documents)")
+            page.locator("#files").get_by_role("button", name="fixture.txt · Nothing to code", exact=True).click()
+            expect(outcome).to_be_checked()
+            browser.close()
+
     def test_progress_next_case_wrap_and_empty_assignments(self):
         from playwright.sync_api import sync_playwright, expect
 

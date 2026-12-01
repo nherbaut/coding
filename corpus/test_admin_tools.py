@@ -110,16 +110,16 @@ class AdminToolsTests(TestCase):
         assignment = Assignment.objects.get(session=session, case=self.case)
         response = self.post(
             self.root + f"api/assignments/{assignment.pk}/no-findings/",
-            dict(revision=0, no_findings=True),
+            dict(document=self.doc.pk, revision=0, no_findings=True),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(self.client.get(self.root + "api/state/").json()["assignments"][0]["no_findings"])
+        self.assertTrue(self.client.get(self.root + "api/state/").json()["assignments"][0]["documents"][0]["no_findings"])
         response = self.post(
             self.root + f"api/assignments/{assignment.pk}/submit/",
             dict(revision=1),
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(Submission.objects.get(pk=response.json()["submission"]).snapshot["no_findings"])
+        self.assertTrue(Submission.objects.get(pk=response.json()["submission"]).snapshot["document_outcomes"][0]["no_findings"])
 
     def test_admin_session_resume_new_cases_and_pinned_versions(self):
         session = self.start()

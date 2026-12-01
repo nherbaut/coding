@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST, require_GET
 from .models import (
     Annotation,
+    DocumentNoFindings,
     Assignment,
     Case,
     CodingSession,
@@ -44,6 +45,8 @@ from .services import (
     load_book,
     merge_submission,
     serialize_annotations,
+    serialize_document_outcomes,
+    snapshot_document_outcomes,
     span,
     submit,
     validate_book,
@@ -186,12 +189,15 @@ def state(request):
         .select_related("case")
         .order_by(Lower("case__name"), "case__name", "pk")
     ):
+        outcomes = serialize_document_outcomes(a)
+        negative_documents = {o["document"] for o in outcomes}
         assignments.append(
             dict(
                 id=a.pk,
                 case=a.case.name,
                 metadata=a.case.metadata,
                 locked=a.locked,
+                document_outcomes=outcomes,
                 no_findings=a.no_findings,
                 revision=a.revision,
                 documents=[
@@ -201,6 +207,7 @@ def state(request):
                         hash=d.sha256,
                         text=d.text,
                         metadata=d.metadata,
+                        no_findings=d.pk in negative_documents,
                     )
                     for d in a.documents.select_related("document")
                 ],
@@ -256,10 +263,12 @@ def annotation(request, assignment_id):
             raise ValueError("Choose an annotation to delete")
         existing.delete()
     else:
-        if a.no_findings:
-            raise Conflict("Clear Nothing to code before adding annotations.")
         check_revision(session, body["codebook_revision"])
         document = get_object_or_404(a.documents, pk=body["document"])
+        if a.document_no_findings.filter(document=document).exists():
+            raise Conflict(
+                "Clear Nothing to code for this document before adding annotations."
+            )
         selected = span(document.text, body["start"], body["end"])
         if (
             document.sha256 != body["document_hash"]
@@ -376,12 +385,28 @@ def no_findings(request, assignment_id):
     value = body.get("no_findings")
     if type(value) is not bool:
         raise ValueError("Nothing to code must be a boolean.")
-    if value and assignment.annotation_set.exists():
-        raise Conflict("This case has saved annotations. Nothing to code requires an empty analysis.")
-    assignment.no_findings = value
+    document = get_object_or_404(assignment.documents, pk=body["document"])
+    if value and assignment.annotation_set.filter(document=document).exists():
+        raise Conflict(
+            "This document has saved annotations. Nothing to code requires an empty document analysis."
+        )
+    if value:
+        DocumentNoFindings.objects.get_or_create(
+            assignment=assignment, document=document
+        )
+    else:
+        assignment.document_no_findings.filter(document=document).delete()
     assignment.revision += 1
-    assignment.save(update_fields=["no_findings", "revision"])
-    return JsonResponse(dict(revision=assignment.revision, no_findings=value))
+    assignment.save(update_fields=["revision"])
+    return JsonResponse(
+        dict(
+            revision=assignment.revision,
+            case_no_findings=assignment.no_findings,
+            document=document.pk,
+            no_findings=value,
+            document_outcomes=serialize_document_outcomes(assignment),
+        )
+    )
 
 
 @require_POST
@@ -681,6 +706,10 @@ def review(request, study_id, submission_id):
     )
     snapshot = deepcopy(submission.snapshot)
     snapshot["codebook"] = colored_book(snapshot["codebook"])
+    snapshot["no_findings_scope"] = (
+        "computed_case" if "document_outcomes" in snapshot else "legacy_case"
+    )
+    snapshot["document_outcomes"] = snapshot_document_outcomes(snapshot)
     lookup = {code["id"]: code for code in snapshot["codebook"]["codes"]}
     for annotation in snapshot["annotations"]:
         annotation["highlight_style"] = highlight_style(

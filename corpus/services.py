@@ -243,6 +243,47 @@ def span(text, start, end):
         raise ValueError("Passage splits a Unicode character") from error
 
 
+def serialize_document_outcomes(assignment):
+    return [
+        dict(
+            document=outcome.document_id,
+            document_key=outcome.document.document.key,
+            document_name=outcome.document.document.name,
+            document_hash=outcome.document.sha256,
+            no_findings=True,
+            origin=outcome.origin,
+            recorded_at=(
+                outcome.recorded_at.isoformat() if outcome.recorded_at else None
+            ),
+        )
+        for outcome in assignment.document_no_findings.filter(
+            document__in=assignment.documents.all()
+        )
+        .select_related("document__document")
+        .order_by("document_id")
+    ]
+
+
+def snapshot_document_outcomes(snapshot):
+    if "document_outcomes" in snapshot:
+        return deepcopy(snapshot["document_outcomes"])
+    if not snapshot.get("no_findings"):
+        return []
+    # Interpret legacy declarations without rewriting immutable submissions.
+    return [
+        dict(
+            document=d["id"],
+            document_key=d["key"],
+            document_name=d.get("name", d["key"]),
+            document_hash=d["hash"],
+            no_findings=True,
+            origin="legacy_case",
+            recorded_at=None,
+        )
+        for d in snapshot["documents"]
+    ]
+
+
 def serialize_annotations(assignment):
     return [
         dict(
@@ -290,6 +331,8 @@ def submit(assignment_id, session_id, expected):
         base=session.base_id,
         codebook=deepcopy(session.codebook),
         no_findings=assignment.no_findings,
+        legacy_case_no_findings=assignment.legacy_case_no_findings,
+        document_outcomes=serialize_document_outcomes(assignment),
         annotations=serialize_annotations(assignment),
         documents=[
             dict(id=d.pk, key=d.document.key, hash=d.sha256, metadata=d.metadata)

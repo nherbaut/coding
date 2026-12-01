@@ -178,6 +178,32 @@ class GitHubSyncTests(TestCase):
         )
         return submit(assignment.pk, session.pk, assignment.revision)
 
+    def test_document_outcomes_are_exported_for_the_corresponding_document(self):
+        from .models import DocumentNoFindings, Submission
+        session = self.new_coder()
+        first = session.assignment_set.get(case__key="Alpha")
+        second = session.assignment_set.get(case__key="Beta")
+        DocumentNoFindings.objects.create(assignment=first, document=first.documents.get())
+        negative = submit(first.pk, session.pk, 0)
+        submit(second.pk, session.pk, 0)
+        files = export_files(self.binding)
+        payloads = [yaml.safe_load(text) for path, text in files.items() if "/submissions/" in path]
+        outcomes = {p["case"]["key"]: p for p in payloads}
+        self.assertTrue(outcomes["Alpha"]["no_findings"])
+        self.assertEqual(outcomes["Alpha"]["document_outcomes"][0]["origin"], "coder")
+        self.assertFalse(outcomes["Beta"]["no_findings"])
+        self.assertEqual(outcomes["Beta"]["document_outcomes"], [])
+        # Old exported submissions retain the original shape and case declaration.
+        old = deepcopy(negative.snapshot)
+        old.pop("document_outcomes")
+        old["no_findings"] = True
+        historical = Submission.objects.create(assignment=first, snapshot=old)
+        self.assertEqual(historical.snapshot, old)
+        payloads = [yaml.safe_load(text) for path, text in export_files(self.binding).items() if "/submissions/" in path]
+        legacy = [p for p in payloads if p["case"]["key"] == "Alpha" and "document_outcomes" not in p]
+        self.assertEqual(len(legacy), 1)
+        self.assertTrue(legacy[0]["no_findings"])
+
     def test_import_preserves_bytes_metadata_and_atomic_freeze(self):
         doc = DocumentVersion.objects.get(document__key="corpus/Alpha/policy.md")
         self.assertEqual(doc.text, "A😀 review\r\n")

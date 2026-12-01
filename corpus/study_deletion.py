@@ -69,6 +69,7 @@ def delete_study(study_id, owner, confirmation):
             ).delete()
             m.Submission.objects.filter(assignment__session__study=study).delete()
             m.Annotation.objects.filter(assignment__session__study=study).delete()
+            m.DocumentNoFindings.objects.filter(assignment__session__study=study).delete()
             m.Assignment.objects.filter(session__study=study).delete()
             m.CodingSession.objects.filter(study=study).delete()
             m.CodingReport.objects.filter(study=study).delete()

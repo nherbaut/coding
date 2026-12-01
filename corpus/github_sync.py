@@ -323,9 +323,26 @@ def export_files(binding):
                     base=external_id(study.pk, "codebook", snapshot["base"]),
                 ),
                 instructions=portable_instructions(study.pk, snapshot["instructions"]),
-                no_findings=snapshot.get("no_findings", False),
+                no_findings=(
+                    any(
+                        o["document"] == document["id"] and o["no_findings"]
+                        for o in snapshot["document_outcomes"]
+                    )
+                    if "document_outcomes" in snapshot
+                    else snapshot.get("no_findings", False)
+                ),
                 annotations=annotations,
             )
+            if "document_outcomes" in snapshot:
+                payload["document_outcomes"] = [
+                    dict(
+                        no_findings=o["no_findings"],
+                        origin=o["origin"],
+                        recorded_at=o["recorded_at"],
+                    )
+                    for o in snapshot["document_outcomes"]
+                    if o["document"] == document["id"]
+                ]
             files[f"{coder_folder}/submissions/{external}.yaml"] = dump(payload)
             withdrawal = getattr(submission, "withdrawal", None)
             assignment = submission.assignment

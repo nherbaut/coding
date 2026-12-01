@@ -252,7 +252,8 @@ class Assignment(models.Model):
     session = models.ForeignKey(CodingSession, on_delete=models.PROTECT)
     case = models.ForeignKey(Case, on_delete=models.PROTECT)
     documents = models.ManyToManyField(DocumentVersion)
-    no_findings = models.BooleanField(default=False)
+    # Retained only as provenance for declarations made before document outcomes.
+    legacy_case_no_findings = models.BooleanField(default=False)
     locked = models.BooleanField(default=False)
     revision = models.PositiveIntegerField(default=0)
 
@@ -263,9 +264,40 @@ class Assignment(models.Model):
             )
         ]
 
+    @property
+    def no_findings(self):
+        documents = set(self.documents.values_list("pk", flat=True))
+        marked = set(self.document_no_findings.values_list("document_id", flat=True))
+        return bool(documents) and documents <= marked
+
     def save(self, *args, **kwargs):
         if self.session.study_id != self.case.study_id:
             raise ValueError("Case and coder must belong to the same study")
+        return super().save(*args, **kwargs)
+
+
+class DocumentNoFindings(models.Model):
+    assignment = models.ForeignKey(
+        Assignment, on_delete=models.PROTECT, related_name="document_no_findings"
+    )
+    document = models.ForeignKey(DocumentVersion, on_delete=models.PROTECT)
+    origin = models.CharField(
+        max_length=20,
+        choices=[("coder", "Coder"), ("legacy_case", "Inherited case declaration")],
+        default="coder",
+    )
+    recorded_at = models.DateTimeField(default=timezone.now, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assignment", "document"], name="document_no_findings_unique"
+            )
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.assignment.documents.filter(pk=self.document_id).exists():
+            raise ValueError("Document outcome must belong to this assignment")
         return super().save(*args, **kwargs)
 
 

@@ -130,7 +130,10 @@ function render() {
     caseButton.append(element("span", a.case, "case-name"));
     const badges = element("span", undefined, "case-badges");
     badges.append(element("span", a.locked ? "Submitted" : "In progress", "case-status"));
-    if (a.no_findings) badges.append(element("span", "Nothing to code", "case-status"));
+    const negativeCount = a.documents.filter((d) => d.no_findings).length;
+    if (a.no_findings) badges.append(element("span", "Nothing to code (all documents)", "case-status"));
+    else if (negativeCount) badges.append(element("span",
+      `${negativeCount} document${negativeCount === 1 ? "" : "s"}: Nothing to code`, "case-status"));
     caseButton.append(badges, element("small",
       `${a.annotations.length} saved annotation${a.annotations.length === 1 ? "" : "s"}`));
     caseButton.onclick = () => openDocument(a, a.documents[0]);
@@ -139,7 +142,7 @@ function render() {
     for (const d of a.documents) {
       const b = element(
         "button",
-        d.name,
+        d.name + (d.no_findings ? " · Nothing to code" : ""),
         d.id === documentVersion?.id && a.id === assignment?.id ? "active" : "",
       );
       b.onclick = () => openDocument(a, d);
@@ -152,14 +155,14 @@ function render() {
   $("#next-case").disabled = busy;
   $("#completion-status").textContent = state.assignments.length &&
     submittedCount === state.assignments.length ? "All cases submitted" : "";
-  $("#analysis-outcome").hidden = !assignment;
-  $("#no-findings").checked = !!assignment?.no_findings;
-  $("#no-findings").disabled = !assignment || assignment.locked || busy ||
-    !!assignment.annotations.length || hasUnsavedAnnotation();
+  $("#analysis-outcome").hidden = !documentVersion;
+  $("#no-findings").checked = !!documentVersion?.no_findings;
+  $("#no-findings").disabled = !documentVersion || assignment.locked || busy ||
+    assignment.annotations.some((a) => a.document === documentVersion.id) || hasUnsavedAnnotation();
   $("#no-findings").setAttribute("aria-describedby", "no-findings-help");
-  $("#no-findings-help").textContent = assignment?.annotations.length
-    ? "This case has saved annotations. Nothing to code is available only for an empty analysis."
-    : "I reviewed all documents in this case and found no relevant passages to code. This choice is saved for you; submit the case when finished.";
+  $("#no-findings-help").textContent = assignment?.annotations.some((a) => a.document === documentVersion?.id)
+    ? "This document has saved annotations. Nothing to code is available only for an empty document analysis."
+    : "I reviewed this document and found no relevant passages to code. This choice applies only to this document; submit the case when all documents are finished.";
   $("#case-title").textContent = assignment?.case || "No cases assigned";
   $("#document-title").textContent =
     documentVersion?.name ||
@@ -224,19 +227,19 @@ function renderDraftStatus() {
   $("#annotation-count").textContent =
     `${count} saved annotation${count === 1 ? "" : "s"}`;
   const pending = hasUnsavedAnnotation();
-  $("#no-findings").disabled = !assignment || assignment.locked || busy ||
-    !!assignment.annotations.length || pending;
+  $("#no-findings").disabled = !documentVersion || assignment.locked || busy ||
+    assignment.annotations.some((a) => a.document === documentVersion.id) || pending;
   $("#annotation-guidance").textContent = assignment?.locked
     ? "Submitted case. Use Unsubmit case to reopen it for changes."
     : pending
       ? chosenCodes.size
         ? "Unsaved annotation. Click Save annotation to keep this highlight."
         : "Choose a code, then click Save annotation."
-      : assignment?.no_findings
-        ? "Nothing to code saved. Submit this case when finished."
+      : documentVersion?.no_findings
+        ? "Nothing to code saved for this document. Submit the case when all documents are finished."
         : editing ? "Annotation saved. Changes to this annotation save automatically."
           : assignment ? "Select a passage to start a new annotation." : "";
-  const canCode = assignment && !assignment.locked && !assignment.no_findings && documentVersion;
+  const canCode = assignment && !assignment.locked && !documentVersion?.no_findings && documentVersion;
   $("#coding-steps").hidden = !canCode;
   const currentStep = !selected ? 0 : !chosenCodes.size ? 1 : 2;
   [...$("#coding-steps").children].forEach((step, index) => {
@@ -254,7 +257,7 @@ function renderDraftStatus() {
       : "";
   $("#annotation-guidance").hidden = !$("#annotation-guidance").textContent;
   $("#save-annotation").disabled =
-    !selected || !chosenCodes.size || !!assignment?.locked || !!assignment?.no_findings || busy;
+    !selected || !chosenCodes.size || !!assignment?.locked || !!documentVersion?.no_findings || busy;
   $("#cancel-edit").hidden = !selected;
   $("#cancel-edit").textContent = editing ? "Cancel edit" : "Clear selection";
 }
@@ -782,7 +785,7 @@ function openAnnotationMemos(annotations) {
 }
 function captureSelection(event) {
   if (event.type === "mouseup" && event.button !== 0) return;
-  if (readingMode || !documentVersion || assignment?.locked || assignment?.no_findings || busy) return;
+  if (readingMode || !documentVersion || assignment?.locked || documentVersion?.no_findings || busy) return;
   const selection = window.getSelection();
   if (!selection.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0),
@@ -881,8 +884,9 @@ $("#cancel-edit").onclick = () => {
 $("#code-search").oninput = renderCodes;
 $("#no-findings").onchange = async () => {
   const owner = assignment;
+  const targetDocument = documentVersion;
   const value = $("#no-findings").checked;
-  if (busy || !owner || owner.locked || hasUnsavedAnnotation()) {
+  if (busy || !owner || !targetDocument || owner.locked || hasUnsavedAnnotation()) {
     render();
     return;
   }
@@ -893,10 +897,13 @@ $("#no-findings").onchange = async () => {
   try {
     const result = await api(`/api/assignments/${owner.id}/no-findings/`, {
       revision: owner.revision,
+      document: targetDocument.id,
       no_findings: value,
     });
     owner.revision = result.revision;
-    owner.no_findings = result.no_findings;
+    targetDocument.no_findings = result.no_findings;
+    owner.document_outcomes = result.document_outcomes;
+    owner.no_findings = result.case_no_findings;
     status(value ? "Nothing to code saved" : "Analysis reopened for coding");
   } catch (error) {
     status(error.message, true);

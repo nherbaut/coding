@@ -67,6 +67,8 @@ class StudyDeletionTests(TestCase):
         self.assertEqual(self.client.put(self.url).status_code, 405)
 
     def test_complete_graph_is_deleted_without_touching_other_studies_or_users(self):
+        assignment = m.Assignment.objects.filter(session__study=self.study).first()
+        m.DocumentNoFindings.objects.create(assignment=assignment, document=assignment.documents.first())
         m.ResearchQuestion.objects.create(
             study=self.study, label="RQ1", text="Question"
         )
