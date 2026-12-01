@@ -124,6 +124,7 @@ def workspace(request):
         "corpus/work.html",
         {
             "coder": session.coder,
+            "coder_session_id": str(session.pk),
             "study": session.study,
             "admin_coding": bool(session.admin_user_id),
             "api_base": (
