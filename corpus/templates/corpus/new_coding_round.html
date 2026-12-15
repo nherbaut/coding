@@ -1,0 +1,31 @@
+{% extends 'corpus/base.html' %}{% block content %}
+<main class="dashboard">
+  <h1>Start a new coding round</h1>
+  {% include 'corpus/study_navigation.html' %}
+  <p>Create a fresh study from <strong>{{ study.title }}</strong>. Previous coding remains in the original study and its reports.</p>
+  <section class="dashboard-grid">
+    <article><h2>Copied into the new study</h2><ul>
+      <li>{{ counts.cases }} case{{ counts.cases|pluralize }}, their names and metadata</li>
+      <li>{{ counts.documents }} document{{ counts.documents|pluralize }} and {{ counts.versions }} immutable version{{ counts.versions|pluralize }}, with the same text, hashes and source metadata</li>
+      <li>Document-to-case links, research questions and coding guidelines</li>
+    </ul></article>
+    <article><h2>Starts fresh</h2><p>Annotations, Nothing to code declarations, submissions, codebook reviews and saved reports are not copied.</p><p>Only you have admin access initially. Notification recipients and GitHub synchronization are not copied.</p></article>
+  </section>
+  {% if github_backed %}<p class="study-warning">The original GitHub repository and synchronization stay with the original study. This new round will be a separate local study, without a GitHub connection.</p>{% endif %}
+  <p>Existing private links continue to open the original study. If you are retiring that round, archive its coder sessions from the original study after sharing the new links.</p>
+  <form method="post" enctype="multipart/form-data" class="new-round-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.creation_request }}{{ form.creation_request.errors }}
+    {{ form.title.label_tag }}{{ form.title }}{{ form.title.errors }}
+    {{ form.description.label_tag }}{{ form.description }}{{ form.description.errors }}
+    {{ form.codebook_mode.label_tag }}{{ form.codebook_mode }}{{ form.codebook_mode.errors }}
+    {{ form.codebook.label_tag }}{{ form.codebook }}{{ form.codebook.errors }}
+    <p>The new codebook may replace the old taxonomy completely. Imported definitions, references and taxonomy metadata are preserved. Corpus references from the source study are remapped to the copied versions.</p>
+    <label>{{ form.copy_coders }} {{ form.copy_coders.label }}</label>{{ form.copy_coders.errors }}
+    <p>{{ counts.coders }} active private coder request{{ counts.coders|pluralize }} can be recreated with the same names, email addresses and active case assignments. New requests use the latest copied document versions and the new codebook. Admin coding starts fresh when an admin opens the new study. No invitations are sent automatically; share the new links from the new study when ready.</p>
+    <button>Create new coding round</button>
+    <a href="{% url 'study-settings' study.pk %}">Cancel</a>
+  </form>
+</main>
+{% endblock %}
