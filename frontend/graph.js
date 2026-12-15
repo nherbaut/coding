@@ -1,3 +1,4 @@
+import { readCodebookResponse } from "./codebook-response.js";
 import cytoscape from "cytoscape";
 import dagre from "cytoscape-dagre";
 import edgehandles from "cytoscape-edgehandles";
@@ -46,6 +47,7 @@ function controls() {
   $("#redo").disabled = !redo.length || saving;
   $("#publish-book").disabled = !dirty() || saving;
   $("#discard").disabled = !dirty() || saving;
+  $("#download-draft").disabled = !book || saving;
 }
 function change(next) {
   if (readOnly) return;
@@ -324,12 +326,12 @@ async function request(url, body) {
         }
       : {},
   );
-  const data = await response.json();
-  if (!response.ok)
-    throw Error(data.error || "Request failed. Check your study access.");
+  const data = await readCodebookResponse(response);
+  validate(data.codebook);
   return data;
 }
 function install(data) {
+  $("#save-recovery").hidden = true;
   colors = data.colors || colors;
   revision = data.revision;
   book = clone(data.codebook);
@@ -515,11 +517,28 @@ $("#publish-book").onclick = async () => {
   try {
     install(await request(cfg.dataset.publish, { revision, codebook: book }));
   } catch (e) {
-    feedback(`${e.message} Your local draft is preserved.`, true);
+    $("#save-recovery").hidden = false;
+    $("#sign-in-again").hidden = !e.authenticationRequired;
+    feedback(`${e.message} Your draft remains in this tab. Download it before reloading.`, true);
   } finally {
     saving = false;
     controls();
   }
+};
+$("#sign-in-again").href = window.location.href;
+$("#download-draft").onclick = () => {
+  if (readOnly || !book || saving) return;
+  if (editorDirty && !apply()) {
+    feedback("Fix the highlighted concept properties before downloading the draft.", true);
+    return;
+  }
+  const blob = new Blob([JSON.stringify(book, null, 2) + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "codebook-draft.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 $("#discard").onclick = async () => {
   if (
