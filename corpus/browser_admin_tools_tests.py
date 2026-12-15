@@ -1,6 +1,8 @@
 """Browser coverage of shared graph drafts, admin coding, and app logout."""
 
 import os
+import json
+from pathlib import Path
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.urls import reverse
 from .test_reporting import report_fixture
@@ -8,6 +10,58 @@ from .models import CodingSession, Annotation
 
 
 class AdminToolsBrowserTests(StaticLiveServerTestCase):
+    def test_refused_save_preserves_download_and_retry(self):
+        from playwright.sync_api import sync_playwright, expect
+        from .studies import publish_codebook
+        from .models import Study
+
+        d = report_fixture()
+        study = Study.objects.get(pk=d["study"].pk)
+        book = study.codebook.content
+        book["provenance"] = {"taxonomy": {"references": {"source": "Original reference"}}}
+        book["codes"][1]["provenance"] = {"source_location": "Section 1"}
+        publish_codebook(study, book=book, expected_revision=study.codebook_id)
+        study.refresh_from_db()
+        revision = study.codebook_id
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE", "/usr/bin/google-chrome"),
+            )
+            page = browser.new_page(accept_downloads=True)
+            graph_path = reverse("study-codebook", args=[study.pk])
+            page.goto(self.live_server_url + "/admin/login/?next=" + graph_path)
+            page.get_by_label("Username:", exact=True).fill("report-admin")
+            page.get_by_label("Password:", exact=True).fill("test-password")
+            page.get_by_role("button", name="Log in", exact=True).click()
+            page.get_by_text("Shared codebook saved.", exact=True).wait_for()
+            page.get_by_role("button", name="● Review", exact=True).click()
+            page.locator("#node-name").fill("Review draft")
+            page.route("**/codebook/publish/", lambda route: route.fulfill(status=403, body="", content_type="text/html"))
+            page.get_by_role("button", name="Save codebook", exact=True).click()
+            expect(page.locator("#graph-status")).to_contain_text("HTTP 403")
+            expect(page.locator("#save-recovery")).to_be_visible()
+            expect(page.locator("#sign-in-again")).to_be_hidden()
+            expect(page.locator("#node-name")).to_have_value("Review draft")
+            self.assertEqual(page.evaluate("fetch(location.href+'state/').then(r=>r.json()).then(d=>d.revision)"), revision)
+            # Export also captures properties still being edited.
+            page.locator("#node-name").fill("Review draft export")
+            with page.expect_download() as downloaded:
+                page.get_by_role("button", name="Download draft (JSON)", exact=True).click()
+            exported = json.loads(Path(downloaded.value.path()).read_text())
+            self.assertEqual(exported["provenance"], book["provenance"])
+            self.assertEqual(exported["codes"][1]["provenance"], book["codes"][1]["provenance"])
+            self.assertEqual(exported["codes"][1]["references"], book["codes"][1]["references"])
+            self.assertEqual(exported["codes"][1]["name"], "Review draft export")
+            page.unroute("**/codebook/publish/")
+            page.get_by_role("button", name="Save codebook", exact=True).click()
+            page.get_by_text("Shared codebook saved.", exact=True).wait_for()
+            expect(page.locator("#save-recovery")).to_be_hidden()
+            browser.close()
+        study.refresh_from_db()
+        self.assertNotEqual(study.codebook_id, revision)
+        self.assertEqual(study.codebook.content, exported)
+
     def test_graph_drafts_and_real_admin_coding(self):
         from playwright.sync_api import sync_playwright
 
@@ -123,7 +177,7 @@ class AdminToolsBrowserTests(StaticLiveServerTestCase):
             page.get_by_role("button", name="Save codebook", exact=True).click()
             page.get_by_text("Shared codebook saved.", exact=True).wait_for()
             stale.get_by_role("button", name="Save codebook", exact=True).click()
-            stale.get_by_text("Your local draft is preserved.", exact=False).wait_for()
+            stale.get_by_text("Your draft remains in this tab.", exact=False).wait_for()
             self.assertEqual(
                 stale.locator("#node-rationale").input_value(), "Unpublished rationale"
             )

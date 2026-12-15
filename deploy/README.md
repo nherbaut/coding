@@ -39,6 +39,14 @@ Private coder links, coder APIs, static assets and `/healthz/` use the independe
 
 The proxy trusts only `192.168.1.60/32` as configured in the environment. If an additional proxy is introduced, explicitly update the trusted peer addresses. Never use a universal trusted range.
 
+## CrowdSec inspection of rich JSON codebooks
+
+Nested taxonomy and bibliographic provenance can exceed CrowdSec AppSec's default limit of 1,000 request arguments. This produces an edge HTTP 403 (`too_many_args`) before Django receives the save request. Preserve that metadata and raise the finite inspection limit rather than bypassing inspection.
+
+On `.60`, install `crowdsec-coding-json-limits.yaml` into the persistent CrowdSec configuration directory as `appsec-configs/coding-json-limits.yaml`. Add `local/coding-json-limits` to the existing `appsec_configs` list in the AppSec acquisition file, retaining `crowdsecurity/appsec-default`. This supplemental `on_load` hook raises the inspected argument limit to 10,000 for the whole AppSec instance; existing rules, authentication and CSRF checks remain enabled. It requires a CrowdSec version supporting `SetArgumentsLimit` (production uses 1.8.3).
+
+Back up the acquisition file first, validate with `docker exec crowdsec crowdsec -t -c /etc/crowdsec/config.yaml`, and restart only CrowdSec after validation succeeds. Verify harmless unauthenticated JSON requests to a nonexistent study: 1,500 fields should reach authentication; more than 10,000 should still be refused. Roll back by restoring the acquisition file and restarting CrowdSec. See the [CrowdSec hook documentation](https://docs.crowdsec.net/docs/appsec/hooks/).
+
 ## Document outcome migration
 
 The document-level Nothing to code release uses incremental migration `0009_documentnofindings`. It retains the previous case declaration as historical metadata, creates per-document declarations with `legacy_case` origin, and leaves immutable submissions and reports unchanged. The live case result is computed from all assigned documents. Do not reset the application schema for this update.

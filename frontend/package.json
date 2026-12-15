@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test markdown.test.js graph-model.test.js"
+    "test": "node --test markdown.test.js graph-model.test.js codebook-response.test.js"
   },
   "dependencies": {
     "cytoscape": "3.35.0",

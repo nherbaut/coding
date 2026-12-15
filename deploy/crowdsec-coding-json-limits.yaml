@@ -1,0 +1,5 @@
+name: local/coding-json-limits
+# Inspect complete codebooks, including taxonomy and bibliography metadata.
+on_load:
+  - apply:
+      - SetArgumentsLimit(10000)

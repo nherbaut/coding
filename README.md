@@ -159,7 +159,9 @@ Open **Codebook** to edit the published hierarchy. Select a node in the graph or
 
 Undo/redo and all edits stay in the browser draft until **Save codebook** publishes one revision. **Discard changes** loads the latest shared version. A concurrent publication produces a conflict and retains the draft so it can be reconciled. Graph, YAML upload and proposal merges all require the expected shared revision. Moving nodes, pan/zoom, collapse/expand and automatic layout only change presentation. Unedited codebook and reference metadata is preserved; evidence memos and researcher rationale have separate fields. Leaving with unsaved changes triggers the browser warning.
 
-The graph uses locally bundled Cytoscape.js, dagre and edgehandles. Rebuild it with the existing frontend build command; the Docker image needs no Node runtime. Run `corpus.browser_admin_tools_tests` alongside the browser suite above to exercise graph connections, protected identities, conflicts, logout and admin coding end to end.
+If saving fails, keep the editing tab open. The error includes the HTTP status when the proxy returns an empty or HTML response. **Download draft (JSON)** backs up the complete codebook, including current concept edits, references and provenance, for import through the codebook upload. Download before reloading; retrying Save retains the revision conflict checks. A sign-in error offers a separate tab for renewing access.
+
+The graph uses locally bundled Cytoscape.js, dagre and edgehandles. Rebuild it with the existing frontend build command; the Docker image needs no Node runtime. Run `corpus.browser_admin_tools_tests` alongside the browser suite above to exercise graph connections, protected identities, conflicts, draft recovery, logout and admin coding end to end.
 
 ### Duplicate coding requests and read-only codebooks
 
