@@ -54,8 +54,9 @@ class InviteViewBrowserTests(StaticLiveServerTestCase):
             coder = browser.new_page(viewport={"width": 1500, "height": 1000})
             coder.on("pageerror", lambda e: errors.append(str(e)))
             coder.goto(self.live_server_url + d["link"])
-            coder.get_by_text("Alice", exact=True).wait_for()
+            coder.locator(".coder-identity").filter(has_text="Alice").wait_for()
             with coder.expect_popup() as popup:
+                coder.locator(".workspace-menu > summary").click()
                 coder.get_by_role("link", name="View codebook", exact=True).click()
             viewer = popup.value
             viewer.on("pageerror", lambda e: errors.append(str(e)))

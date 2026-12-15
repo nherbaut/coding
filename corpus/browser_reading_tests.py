@@ -129,6 +129,7 @@ class ReadingBrowserTests(StaticLiveServerTestCase):
                 page.evaluate("window.getSelection().toString()"), "Human review"
             )
             expect(page.locator("#selection")).to_be_hidden()
+            page.locator(".workspace-menu > summary").click()
             page.locator("#open-instructions").click()
             expect(page.locator("#instructions-dialog")).to_be_visible()
             page.keyboard.press("Escape")
@@ -171,7 +172,7 @@ class ReadingBrowserTests(StaticLiveServerTestCase):
             page.screenshot(path="/tmp/reading-mode-desktop.png", full_page=True)
             page.set_viewport_size(dict(width=390, height=844))
             page.screenshot(path="/tmp/reading-mode-mobile.png")
-            page.evaluate("window.scrollTo(0, 1800)")
+            page.locator(".reader").evaluate("node => node.scrollTop = 1800")
             nav_box = page.locator("#next-item").bounding_box()
             self.assertLess(nav_box["y"] + nav_box["height"], 844)
             self.assertLessEqual(

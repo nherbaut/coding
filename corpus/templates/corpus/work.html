@@ -1,12 +1,12 @@
-{% extends 'corpus/base.html' %}{% load static %}{% block body_class %}coder-workspace{% endblock %}{% block navigation %}<span
-  >{{ coder }}</span
-><span>{{ study.title }}</span><button id="open-instructions" class="secondary">Questions and guidelines</button><a data-coding-only href="{{ personal_export_url }}">Export YAML</a
-><a data-coding-only href="{{ codebook_view_url }}" target="_blank" rel="noopener">View codebook</a><button data-coding-only id="open-book" class="secondary">Edit codebook</button>{% endblock %}{% block content %}
+{% extends 'corpus/base.html' %}{% load static %}{% block body_class %}coder-workspace{% endblock %}{% block navigation %}<span class="coder-identity"><span>{{ coder }}</span> · <span>{{ study.title }}</span></span><details class="workspace-menu"><summary>Workspace menu</summary><div><button id="open-instructions" class="secondary">Questions and guidelines</button><a data-coding-only href="{{ personal_export_url }}">Export YAML</a><a data-coding-only href="{{ codebook_view_url }}" target="_blank" rel="noopener">View codebook</a><button data-coding-only id="open-book" class="secondary">Edit codebook</button></div></details>{% endblock %}{% block content %}
 <link rel="stylesheet" href="{% static 'corpus/markdown.css' %}">
 <form hidden>{% csrf_token %}</form>
 <div id="workspace-config" data-api-base="{{ api_base }}" data-session="{{ coder_session_id }}"></div>
 {% if admin_coding %}<div class="notice admin-coding-notice" data-coding-only>Admin coding · These are real annotations included in study reports. Your personal codebook is independent of the shared editor. <a href="{% url 'dashboard' study.pk %}">Return to study</a></div>{% endif %}
 <div class="workbar">
+  <button id="open-cases" data-coding-only class="secondary" aria-haspopup="dialog">Assigned cases</button>
+  <button id="focus-workspace" class="secondary" aria-pressed="false">Focus</button>
+  <div class="coding-pane-tabs" data-coding-only role="group" aria-label="Coding panel"><button id="show-document" aria-pressed="true">Document</button><button id="show-codes" class="secondary" aria-pressed="false">Codes</button></div>
   <div class="workspace-modes" role="group" aria-label="Workspace mode">
     <button id="read-mode" disabled class="secondary" aria-pressed="false">Read</button>
     <button id="code-mode" disabled aria-pressed="true">Code</button>
@@ -22,20 +22,19 @@
   ><span data-coding-only id="save-status" role="status"></span
   ><button data-coding-only id="unsubmit-case" class="secondary" hidden>Unsubmit case</button><button data-coding-only id="submit-case">Submit case</button><button data-coding-only id="next-case" class="secondary" hidden>Next case</button><span data-coding-only id="completion-status" role="status"></span>
 </div>
-<div class="notice" data-coding-only id="analysis-outcome" hidden>
-  <label><input type="checkbox" id="no-findings"> Nothing to code in this document</label>
-  <p id="no-findings-help">I reviewed this document and found no relevant passages to code. This choice applies only to this document; submit the case when all documents are finished.</p>
-</div>
-<main class="workspace">
-  <aside class="files">
-    <h2>Assigned cases</h2>
-    <p id="case-progress" role="status"></p>
-    <div id="files"></div>
-  </aside>
+<dialog id="case-drawer" aria-labelledby="case-drawer-title">
+  <form method="dialog"><button class="close secondary">Close</button></form>
+  <aside class="files"><h2 id="case-drawer-title">Assigned cases</h2><p id="case-progress" role="status"></p><div id="files"></div></aside>
+</dialog>
+<main class="workspace" data-pane="document">
   <section class="reader">
     <h1 id="document-title"></h1>
-    <details id="reading-options" open>
-    <summary>Reading options</summary>
+    <div data-coding-only id="analysis-outcome" hidden>
+      <label><input type="checkbox" id="no-findings"> Nothing to code in this document</label>
+      <details class="outcome-help"><summary>What does this mean?</summary><p id="no-findings-help">I reviewed this document and found no relevant passages to code. This choice applies only to this document; submit the case when all documents are finished.</p></details>
+    </div>
+    <details id="reading-options">
+    <summary>Document options</summary>
     <details>
       <summary>Document metadata</summary>
       <pre id="metadata"></pre>
@@ -47,7 +46,8 @@
     <section data-coding-only><h2>Passage annotations</h2>
     <div id="annotations"></div></section>
   </section>
-  <aside class="codes">
+  <div id="panel-divider" data-coding-only role="separator" tabindex="0" aria-label="Resize document and codes" aria-orientation="vertical" aria-controls="coding-codes"></div>
+  <aside class="codes" id="coding-codes">
     <div class="code-panel-heading"><h2>Code passage</h2><span id="annotation-count" class="annotation-count"></span></div>
     <ol id="coding-steps" aria-label="Coding steps">
       <li>Select a passage</li><li>Choose codes</li><li>Save</li>
@@ -134,5 +134,6 @@
   </form>
 </dialog>
 <script src="{% static 'corpus/markdown.js' %}" defer></script>
+<script src="{% static 'corpus/work-layout.js' %}" defer></script>
 <script src="{% static 'corpus/work.js' %}" defer></script>
 {% endblock %}

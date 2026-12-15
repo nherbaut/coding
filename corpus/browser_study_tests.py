@@ -114,6 +114,7 @@ class StudyBrowserTests(StaticLiveServerTestCase):
             coder.on("pageerror", lambda e: errors.append(str(e)))
             coder.goto(link)
             coder.locator("#document strong").wait_for()
+            coder.locator(".workspace-menu > summary").click()
             coder.get_by_role(
                 "button", name="Questions and guidelines", exact=True
             ).click()

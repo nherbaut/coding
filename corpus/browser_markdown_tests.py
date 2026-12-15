@@ -110,6 +110,7 @@ class MarkdownBrowserTests(StaticLiveServerTestCase):
                 "root=>{const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;while(node=walker.nextNode()){if(node.textContent.includes(' & keep'))break;}const start=node.textContent.indexOf('&');window.getSelection().setBaseAndExtent(node,start,node,start+1);root.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));}"
             )
             self.assertTrue(any((a["selected_text"] == "&amp;" for a in saved)))
+            coder.locator("#reading-options > summary").click()
             coder.get_by_label("Reading view", exact=True).select_option("source")
             self.assertIn(
                 "# Sustainability policy", coder.locator("#document").inner_text()

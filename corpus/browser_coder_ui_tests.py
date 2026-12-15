@@ -73,6 +73,76 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
         }"""
         )
 
+    def test_laptop_layout_preserves_coding_draft(self):
+        from playwright.sync_api import sync_playwright, expect
+
+        with sync_playwright() as playwright:
+            browser = self.launch(playwright)
+            page = browser.new_page(viewport=dict(width=1366, height=768))
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(self.live_server_url + self.link)
+            expect(page.locator("#document")).to_have_text("Human review")
+            for width, height in [(1366, 768), (1280, 720), (1024, 768)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                reader = page.locator(".reader").bounding_box()
+                canvas = page.locator(".workspace").bounding_box()
+                self.assertGreaterEqual(reader["width"], width * .45)
+                self.assertGreaterEqual(canvas["height"], height * .65)
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+            page.set_viewport_size(dict(width=1366, height=768))
+            self.select_passage(page)
+            page.get_by_role("checkbox", name="Human review", exact=True).check()
+            page.locator("#memo").fill("Keep this unsaved memo")
+            divider = page.locator("#panel-divider")
+            divider.focus()
+            divider.press("ArrowLeft")
+            expect(divider).to_have_attribute("aria-valuenow", "340")
+            divider.press("Home")
+            expect(divider).to_have_attribute("aria-valuenow", "280")
+            box = divider.bounding_box()
+            page.mouse.move(box["x"] + 4, box["y"] + 30)
+            page.mouse.down()
+            page.mouse.move(box["x"] - 40, box["y"] + 30)
+            page.mouse.up()
+            self.assertGreater(int(divider.get_attribute("aria-valuenow")), 280)
+            page.locator("#open-cases").click()
+            expect(page.locator("#case-drawer")).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(page.locator("#open-cases")).to_be_focused()
+            page.locator("#focus-workspace").click()
+            expect(page.locator("body > header")).to_be_hidden()
+            expect(page.locator(".codes")).to_be_visible()
+            page.locator("#focus-workspace").click()
+            page.set_viewport_size(dict(width=390, height=844))
+            expect(page.locator(".codes")).to_be_hidden()
+            page.locator("#show-codes").click()
+            expect(page.locator("#selection")).to_have_text("Human")
+            expect(page.locator("#memo")).to_have_value("Keep this unsaved memo")
+            expect(page.get_by_role("checkbox", name="Human review", exact=True)).to_be_checked()
+            page.locator("#show-document").click()
+            expect(page.locator("#document")).to_have_text("Human review")
+            page.locator("#show-codes").click()
+            page.locator("#save-annotation").click()
+            expect(page.locator("#save-status")).to_have_text("All changes saved")
+            page.locator("#show-document").click()
+            expect(page.locator("#annotations .annotation")).to_have_count(1)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 390)
+            page.set_viewport_size(dict(width=1366, height=768))
+            page.screenshot(path="/tmp/coding-laptop-layout.png")
+            preferred = divider.get_attribute("aria-valuenow")
+            page.reload()
+            expect(page.locator("#document")).to_have_text("Human review")
+            expect(divider).to_have_attribute("aria-valuenow", preferred)
+            page.locator("#case-title").evaluate("node => node.textContent = 'A very long project title '.repeat(12)")
+            page.locator("#document-title").evaluate("node => node.textContent = 'A long document title '.repeat(8)")
+            page.set_viewport_size(dict(width=1092, height=614))
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 1092)
+            self.assertGreaterEqual(page.locator(".workspace").bounding_box()["height"], 614 * .65)
+
+            self.assertFalse(errors)
+            browser.close()
+
     def test_guidance_taxonomy_definitions_and_hidden_code_preservation(self):
         from playwright.sync_api import sync_playwright, expect
 
@@ -140,12 +210,14 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
                 "button", name="Edit", exact=True
             ).click()
             page.get_by_label("Find a code").fill("Other")
+            page.locator("#open-cases").click()
             page.locator(".case-button").nth(1).click()
             expect(page.locator("#case-title")).to_have_text("Beta")
             saved = page.evaluate("fetch('/api/state/').then(r => r.json())")
             self.assertEqual(
                 saved["assignments"][0]["annotations"][0]["codes"], [self.code]
             )
+            page.locator("#open-cases").click()
             page.locator(".case-button").first.click()
             expect(page.locator("#case-title")).to_have_text("Alpha")
             page.locator("#annotations").get_by_role(
@@ -184,6 +256,7 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
             outcome.check()
             expect(page.locator("#save-status")).to_have_text("Nothing to code saved")
             expect(page.locator(".case-button.active")).not_to_contain_text("(all documents)")
+            page.locator("#open-cases").click()
             page.locator("#files").get_by_role("button", name="Second.txt", exact=True).click()
             expect(outcome).not_to_be_checked()
             expect(outcome).to_be_enabled()
@@ -202,6 +275,7 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
             outcome.uncheck()
             expect(page.locator("#save-status")).to_have_text("Analysis reopened for coding")
             expect(page.locator(".case-button.active")).not_to_contain_text("(all documents)")
+            page.locator("#open-cases").click()
             page.locator("#files").get_by_role("button", name="fixture.txt · Nothing to code", exact=True).click()
             expect(outcome).to_be_checked()
             browser.close()
@@ -218,6 +292,7 @@ class CoderUIBrowserTests(StaticLiveServerTestCase):
             page.on("dialog", lambda dialog: dialog.accept())
             page.goto(self.live_server_url + self.link)
             expect(page.locator("#case-progress")).to_have_text("0 / 3 cases submitted")
+            page.locator("#open-cases").click()
             page.locator(".case-button").nth(1).click()
             # Start in the middle; Next case visits Gamma then wraps to Alpha.
             for index, name in enumerate(("Beta", "Gamma", "Alpha"), 1):
