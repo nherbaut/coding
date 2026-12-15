@@ -91,6 +91,8 @@ async function openDocument(nextAssignment, nextDocument) {
     );
     if (!saved) return;
   }
+  $("#case-drawer").close();
+  $("#show-document").click();
   rememberReadingPosition();
   assignment = nextAssignment;
   documentVersion = nextDocument;
@@ -823,6 +825,14 @@ $("#document-view").onchange = () => {
     documentVersion.id,
     $("#document-view").value === "rendered",
   );
+  // Persist explicit view choices even during asynchronous scroll restoration.
+  const key = readingPositionKey();
+  readingHistory.positions[key] = {
+    ...readingHistory.positions[key],
+    hash: documentVersion.hash,
+    formatted: documentViews.get(documentVersion.id),
+  };
+  persistReadingHistory();
   renderText();
   renderAnnotations();
   renderDraftStatus();
@@ -1118,13 +1128,10 @@ function rememberReadingPosition() {
   clearTimeout(positionTimer);
   if (!assignment || restoringPosition) return;
   readingHistory.last = { assignment: assignment.id, document: documentVersion?.id ?? null };
-  if (documentVersion) {
+  if (documentVersion && $(".reader").clientHeight) {
     const reader = $(".reader");
-    const mobile = window.matchMedia("(max-width: 720px)").matches;
-    const top = reader.getBoundingClientRect().top + window.scrollY;
-    const extent = mobile ? reader.offsetHeight - window.innerHeight
-      : reader.scrollHeight - reader.clientHeight;
-    const offset = mobile ? window.scrollY - top : reader.scrollTop;
+    const extent = reader.scrollHeight - reader.clientHeight;
+    const offset = reader.scrollTop;
     readingHistory.positions[readingPositionKey()] = {
       hash: documentVersion.hash,
       formatted: $("#document-view").value === "rendered",
@@ -1147,11 +1154,7 @@ function restoreReadingPosition() {
   requestAnimationFrame(() => {
     if (generation !== positionGeneration) return;
     const reader = $(".reader");
-    if (window.matchMedia("(max-width: 720px)").matches) {
-      // Leave the toolbar visible when starting a document.
-      window.scrollTo(0, progress ? reader.getBoundingClientRect().top + window.scrollY +
-        progress * Math.max(0, reader.offsetHeight - window.innerHeight) : 0);
-    } else reader.scrollTop = progress * Math.max(0, reader.scrollHeight - reader.clientHeight);
+    reader.scrollTop = progress * Math.max(0, reader.scrollHeight - reader.clientHeight);
     requestAnimationFrame(() => {
       if (generation === positionGeneration) restoringPosition = false;
     });
@@ -1175,7 +1178,7 @@ async function switchWorkspaceMode(read) {
   chosenCodes.clear();
   $("#memo").value = "";
   readingMode = read;
-  $("#reading-options").open = !read;
+  $("#reading-options").open = false;
   render();
 }
 function browseReadingItems() {

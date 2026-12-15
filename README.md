@@ -153,6 +153,12 @@ npm run build
 
 **Code full corpus** in each study is real coding included in reports. Each study admin gets a separate, persistent personal coding session using SSO, without a bearer link. Reopening it resumes existing coding and assigns new cases. Existing assignments keep their pinned document versions. Personal codebooks and instructions start from the current published revisions; later shared edits do not overwrite them. Use the normal submit/unsubmit and proposal review workflow. Admin sessions appear with an “admin” label in management and reports and cannot receive private links.
 
+### Laptop coding layout
+
+The coding workspace puts the document and code panel side by side. **Assigned cases** opens the case/document drawer. Drag the divider to resize the code panel, or focus it and use Left/Right arrows (Home/End select its limits). The preferred width is remembered in this browser. Below 960px, **Document** and **Codes** switch panels while keeping the annotation draft.
+
+**Focus** hides the global header and admin notice; **Exit Focus** stays in the workbar. **Workspace menu** contains questions/guidelines and codebook tools. **Document options** contains metadata and source/rendered text controls. The document-level **Nothing to code** checkbox has expandable help. Layout controls retain passage selection and memo edits; changing documents still uses the existing unsaved-work checks.
+
 ### Graphical shared codebook
 
 Open **Codebook** to edit the published hierarchy. Select a node in the graph or keyboard-accessible hierarchy list, edit its properties, and use **Apply to draft**. **Add concept** creates a child of the selected concept; choose “Root concept” to make it a root. **Draw parent connection** lets you drag from parent to child, replacing the child's previous parent. Select an edge and **Delete selected connection** to make its child a root. Node deletion always asks whether to reparent children or remove the subtree; used identities can be archived instead.
