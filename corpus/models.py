@@ -34,6 +34,26 @@ class Study(models.Model):
         return super().save(*args, **kwargs)
 
 
+class CodingRound(models.Model):
+    """Immutable lineage for a fresh study created from an existing corpus."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    study = models.OneToOneField(
+        Study, on_delete=models.CASCADE, related_name="round_origin"
+    )
+    source_study = models.ForeignKey(
+        Study, on_delete=models.SET_NULL, null=True, related_name="subsequent_rounds"
+    )
+    created_by = models.ForeignKey("auth.User", on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+    metadata = models.JSONField(default=dict)
+
+    def save(self, *args, **kwargs):
+        if self.pk and type(self).objects.filter(pk=self.pk).exists():
+            raise ValueError("Coding round provenance is immutable")
+        return super().save(*args, **kwargs)
+
+
 class StudyAdmin(models.Model):
     study = models.ForeignKey(Study, on_delete=models.CASCADE, related_name="admins")
     user = models.ForeignKey("auth.User", on_delete=models.PROTECT)

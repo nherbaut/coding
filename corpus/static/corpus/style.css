@@ -672,3 +672,6 @@ button.study-delete-confirm{background:#b42318;border-color:#b42318;color:#fff}.
 .reading-mode .workbar { position: sticky; top: 0; z-index: 5; background: #f5f6f2; }
 #reading-item-title { font-weight: 600; overflow-wrap: anywhere; max-width: 240px; }
 @media (max-width: 720px) { #reading-item-title { width: 100%; max-width: none; } }
+.new-round-form { max-width: 800px; }
+.new-round-form > p { color: #53635a; line-height: 1.6; }
+.new-round-form .errorlist { color: #a52b22; }

@@ -4,6 +4,7 @@
 >{% endblock %}{% block content %}
 <main class="dashboard">
   <h1>{{ study.title }}</h1>{% include 'corpus/study_navigation.html' %}<p>{{ study.description }}</p>{% if not study.notification_emails %}<p class="study-warning">Submission notifications have no recipients yet. Add them in <a href="{% url 'study-settings' study.pk %}">study settings</a>.</p>{% endif %}
+  {% if study.round_origin %}<div class="notice">New coding round based on {% if study.round_origin.source_study_id %}<a href="{% url 'dashboard' study.round_origin.source_study_id %}">{{ study.round_origin.metadata.source_title }}</a>{% else %}{{ study.round_origin.metadata.source_title }}{% endif %}. Previous coding was not copied. <a href="{% url 'round-provenance' study.pk %}">Download copy provenance</a></div>{% endif %}
   {% if notice %}
   <div class="notice">{{ notice }}</div>
   {% endif %}

@@ -169,6 +169,16 @@ Coders can use **View codebook** in the workspace to open a read-only graph in a
 
 `corpus.browser_invite_view_tests` exercises duplication and the read-only graph with captured email.
 
+### Start a new coding round
+
+The study owner can use **Settings and admins → Start a new coding round…** to create a fresh, independent study with the same cases and corpus. Choose a new title, upload a replacement YAML codebook or start with an empty one, then select **Create new coding round**. This does not reset or overwrite the original study.
+
+Case keys, names, metadata and document-to-case links are copied, together with every immutable document version, exact text, hashes and source metadata. Research questions, guidelines and their relationships are copied with new identities. Imported codebook and taxonomy metadata is retained; validated corpus-reference IDs are remapped to copied versions while preserving their quotes, hashes and source locations. **Download copy provenance** in the new overview records the original study/revisions and identity mappings. The lineage survives deletion of the original study.
+
+By default, active private coder requests are recreated with fresh private links and the same active case assignments, using the latest copied document versions and the new codebook/instructions. Uncheck **Recreate active private coder assignments** to create no coder requests. Annotations, Nothing to code declarations, submissions, reviews, saved reports, admin coding sessions and archived/removed assignments are not copied. No invitations are sent automatically. Share the fresh links from the new overview when ready. Old links continue to open the original study until you explicitly retire those sessions there.
+
+Only the owner initially has access to the new study; invite other study admins and configure notification recipients explicitly. The source GitHub connection and repository remain with the original study. The new round is a local study without inherited GitHub synchronization. Creation is atomic and repeat-safe, and document text is copied one version at a time to bound memory use.
+
 ### GitHub-backed studies
 
 **Create a study from GitHub** imports existing repository data or initializes an empty/README-only repository from a corpus ZIP and codebook YAML through a GitHub App, then freezes the corpus. A separate worker automatically publishes submitted coding, status changes and the shared codebook's replayable patch history. **GitHub** in study navigation shows synchronization status, conflicts, pause/resume and retry controls. Existing studies cannot be attached.

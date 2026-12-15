@@ -1,10 +1,12 @@
 from django.contrib.auth.views import LoginView
 from corpus import admin_tools, github_views
 from django.urls import path, include
-from corpus import views, study_views, upload_views
+from corpus import views, study_views, upload_views, round_views
 from corpus.reporting_views import coding_report
 
 study_urls = [
+    path("new-round/", round_views.new_coding_round, name="new-coding-round"),
+    path("round-provenance.json", round_views.round_provenance, name="round-provenance"),
     path("delete/", study_views.study_delete, name="study-delete"),
     path("github/", github_views.status, name="github-status"),
     path("coding/", admin_tools.coding_workspace, name="admin-coding"),
